@@ -16,21 +16,31 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
   <style>
-    html, body { margin: 0; padding: 0; height: 100%; width: 100%; font-family: sans-serif; overflow: hidden; background: #f0f0f0; }
-    #map { position: absolute; top: 0; left: 0; width: 100%; height: 50%; z-index: 1; }
-    #panel { position: absolute; top: 50%; left: 0; width: 100%; height: 50%; padding: 10px 15px; box-sizing: border-box; background: #fff; z-index: 1000; overflow-y: auto; box-shadow: 0 -2px 10px rgba(0,0,0,0.1); }
-    .input-row { display: flex; justify-content: space-between; margin-bottom: 10px; align-items: center; }
-    .input-group { display: flex; align-items: center; gap: 5px; font-weight: bold; font-size: 13px;}
-    input[type="number"] { width: 55px; padding: 4px; text-align: center; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; }
-    select { padding: 4px; font-size: 13px; border-radius: 4px; border: 1px solid #ccc; background: #fff;}
-    button { width: 100%; padding: 10px; background: #4caf50; color: white; border: none; border-radius: 5px; font-size: 15px; margin-bottom: 5px; font-weight: bold; cursor: pointer; }
-    #chart-wrapper { position: relative; height: 180px; width: 100%; margin-top: 5px; }
-    #info { font-size: 14px; text-align: center; color: #d32f2f; margin-bottom: 5px; font-weight: bold; }
-    
-    .elev-tooltip { background-color: rgba(255, 255, 255, 0.9); border: 2px solid #4caf50; color: #333; font-weight: bold; font-size: 13px; padding: 4px 8px; }
-    #coordPanel { background: #e8f5e9; padding: 8px; border-radius: 5px; margin-bottom: 10px; font-size: 13px; font-weight: bold; }
-    .coord-row { display: flex; align-items: center; gap: 5px; margin-top: 6px; flex-wrap: wrap; }
-    .coord-btn { padding: 5px 12px; margin-left: auto; border-radius: 4px; border: none; font-weight: bold; cursor: pointer; color: white; font-size: 12px; width: auto;}
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; width: 100%; max-width: 100vw; font-family: sans-serif; overflow: hidden; background: #f0f0f0; }
+    #app { display: flex; flex-direction: column; height: 100dvh; width: 100%; max-width: 100vw; overflow: hidden; }
+    #map { position: relative; flex: 1 1 auto; min-height: 150px; width: 100%; z-index: 1; }
+    #statusBar { flex: 0 0 auto; width: 100%; background: #fff8e1; border-top: 2px solid #4caf50; border-bottom: 1px solid #ddd; padding: 8px 12px; z-index: 1001; }
+    #info { font-size: 17px; line-height: 1.35; text-align: center; color: #d32f2f; font-weight: bold; overflow-wrap: anywhere; }
+    #panel { flex: 0 0 auto; width: 100%; height: 48dvh; min-height: 190px; max-height: calc(100dvh - 205px); background: #fff; z-index: 1000; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 -2px 10px rgba(0,0,0,0.12); }
+    #panelHandle { flex: 0 0 auto; min-height: 46px; padding: 6px 12px; background: #e8f5e9; border-bottom: 1px solid #c8e6c9; display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: bold; touch-action: none; user-select: none; -webkit-user-select: none; cursor: ns-resize; }
+    #panelHandle .grip { width: 52px; height: 6px; border-radius: 3px; background: #81c784; margin: 0 auto; flex: 0 0 auto; }
+    #panelHandle .handle-label { flex: 1 1 auto; text-align: center; }
+    #panelToggle { width: auto; margin: 0; padding: 7px 12px; font-size: 15px; flex: 0 0 auto; }
+    #panelContent { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); font-size: 17px; }
+    .input-row { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 12px; align-items: center; }
+    .input-group { display: flex; align-items: center; gap: 7px; font-weight: bold; font-size: 17px; }
+    input[type="number"] { width: 76px; max-width: 34vw; padding: 9px 6px; text-align: center; border: 1px solid #bbb; border-radius: 6px; font-size: 17px; }
+    select { padding: 9px 6px; font-size: 17px; border-radius: 6px; border: 1px solid #bbb; background: #fff; max-width: 58vw; }
+    button { width: 100%; padding: 14px 10px; background: #4caf50; color: white; border: none; border-radius: 7px; font-size: 18px; margin-bottom: 8px; font-weight: bold; cursor: pointer; }
+    #circleBtn { background: #1976d2; }
+    #chart-wrapper { position: relative; height: 210px; width: 100%; margin-top: 8px; }
+    .elev-tooltip { background-color: rgba(255, 255, 255, 0.92); border: 2px solid #4caf50; color: #333; font-weight: bold; font-size: 15px; padding: 5px 9px; }
+    #coordPanel, #circlePanel { background: #e8f5e9; padding: 11px; border-radius: 8px; margin-bottom: 12px; font-size: 17px; font-weight: bold; }
+    #circlePanel { background: #e3f2fd; }
+    .coord-row { display: flex; align-items: center; gap: 7px; margin-top: 9px; flex-wrap: wrap; font-size: 17px; }
+    .coord-btn { padding: 10px 14px; margin: 0 0 0 auto; border-radius: 6px; border: none; font-weight: bold; cursor: pointer; color: white; font-size: 16px; width: auto; }
+    .hint { font-size: 15px; font-weight: normal; color: #444; line-height: 1.4; margin-top: 6px; }
   </style>
 </head>
 <body>
@@ -42,8 +52,12 @@
     </defs>
   </svg>
 
+  <div id="app">
   <div id="map"></div>
+  <div id="statusBar"><div id="info">請在地圖上點擊(或輸入座標)設定起點A...</div></div>
   <div id="panel">
+    <div id="panelHandle" aria-label="上下拖曳調整輸入區大小"><span class="grip"></span><span class="handle-label">輸入區（上下拖曳）</span><button type="button" id="panelToggle">放大</button></div>
+    <div id="panelContent">
     <div id="coordPanel">
       <div style="display: flex; justify-content: space-between; align-items: center;">
         <span>手動座標標記</span>
@@ -68,13 +82,24 @@
       </div>
     </div>
     <div class="input-row">
-      <div class="input-group"><span>A點天線高</span>: <input type="number" id="hA" value="2"></div>
-      <div class="input-group"><span>B點目標高</span>: <input type="number" id="hB" value="2"></div>
+      <div class="input-group"><span>A點天線高</span>: <input type="number" id="hA" value="2" step="0.1" min="0"></div>
+      <div class="input-group"><span>B點目標高</span>: <input type="number" id="hB" value="2" step="0.1" min="0"></div>
     </div>
-    
+
+    <div id="circlePanel">
+      <div>圓形範圍搜索（只需A點）</div>
+      <div class="input-row" style="margin-top:10px;">
+        <div class="input-group"><span>半徑</span>: <input type="number" id="radiusVal" value="10" step="0.1" min="0.1"> <span id="radiusUnit">km</span></div>
+        <div class="input-group"><span>搜索高度（離地）</span>: <input type="number" id="searchH" value="100" step="1" min="0"> <span id="searchHUnit">m</span></div>
+      </div>
+      <button type="button" id="circleBtn">分析圓形範圍可視區</button>
+      <div class="hint">先標記A點（或在上方輸入A點座標），再輸入半徑與搜索高度即可分析；綠色格紋為該搜索高度可視範圍。</div>
+    </div>
+
     <button id="resetBtn">清除並重新選點</button>
-    <div id="info">請在地圖上點擊(或輸入座標)設定起點A...</div>
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
+    </div>
+  </div>
   </div>
 
   <script>
@@ -96,14 +121,64 @@
       let markerA = null, markerB = null, groundElevA = 0, groundElevB = 0, currentProfileCoords = [], syncMarker = null, isFetchingPoint = false;
       let clickMarker = null, chartClickedIndex = null; 
       
-      let dynamicRayCount = 31, dynamicStepCount = 50; 
+      let dynamicRayCount = 31, dynamicStepCount = 50;
+      let analysisMode = null; // 'sector' | 'circle'
+      let circleRadiusM = 0, circleRayCount = 72, circleStepCount = 30;
+
+      // 下半部輸入區：上下拖曳調整高度，永遠夾在螢幕範圍內
+      (function setupPanelResize() {
+        const panel = document.getElementById('panel');
+        const handle = document.getElementById('panelHandle');
+        const toggle = document.getElementById('panelToggle');
+        function clampPanelHeight(px) {
+          const maxH = Math.max(190, window.innerHeight - 205);
+          return Math.min(Math.max(px, 190), maxH);
+        }
+        function setPanelHeight(px) {
+          panel.style.height = clampPanelHeight(px) + 'px';
+          setTimeout(() => map.invalidateSize(), 60);
+        }
+        let dragging = false, startY = 0, startH = 0;
+        handle.addEventListener('pointerdown', e => {
+          if (e.target === toggle) return;
+          dragging = true; startY = e.clientY; startH = panel.getBoundingClientRect().height;
+          handle.setPointerCapture(e.pointerId);
+          e.preventDefault();
+        });
+        handle.addEventListener('pointermove', e => {
+          if (!dragging) return;
+          setPanelHeight(startH + (startY - e.clientY));
+        });
+        const endDrag = () => { dragging = false; map.invalidateSize(); };
+        handle.addEventListener('pointerup', endDrag);
+        handle.addEventListener('pointercancel', endDrag);
+        toggle.addEventListener('click', () => {
+          const h = panel.getBoundingClientRect().height;
+          const vh = window.innerHeight;
+          if (h < vh * 0.52) { setPanelHeight(vh * 0.68); toggle.innerText = '縮小'; }
+          else { setPanelHeight(vh * 0.38); toggle.innerText = '放大'; }
+        });
+        window.addEventListener('resize', () => setPanelHeight(panel.getBoundingClientRect().height));
+      })();
+
+      function syncUnitLabels() {
+        document.getElementById('radiusUnit').innerText = document.getElementById('dUnit').value;
+        document.getElementById('searchHUnit').innerText = document.getElementById('hUnit').value;
+      }
 
       updateCoordInputs();
+      syncUnitLabels();
       document.getElementById('coordFormat').addEventListener('change', updateCoordInputs);
-      const redrawTriggers = ['hUnit', 'dUnit', 'losMode', 'hA', 'hB'];
+      const redrawTriggers = ['hUnit', 'dUnit', 'losMode', 'hA', 'hB', 'searchH'];
       redrawTriggers.forEach(id => {
-        document.getElementById(id).addEventListener('change', function() { if(cachedElevations) redrawAll(); });
+        document.getElementById(id).addEventListener('change', function() {
+          syncUnitLabels();
+          if (!cachedElevations) return;
+          if (analysisMode === 'circle') redrawCircle();
+          else redrawAll();
+        });
       });
+      document.getElementById('circleBtn').addEventListener('click', startCircleAnalysis);
 
       function updateCoordInputs() {
         const fmt = document.getElementById('coordFormat').value;
@@ -111,13 +186,13 @@
         let htmlA = '', htmlB = '';
 
         if (fmt === 'DD') {
-          let tpl = (id) => `緯: <input type="number" id="latDD_${id}" step="0.0001" style="width:70px;" placeholder="23.5"> 經: <input type="number" id="lngDD_${id}" step="0.0001" style="width:70px;" placeholder="121.0">`;
+          let tpl = (id) => `緯: <input type="number" id="latDD_${id}" step="0.0001" style="width:96px;" placeholder="23.5"> 經: <input type="number" id="lngDD_${id}" step="0.0001" style="width:96px;" placeholder="121.0">`;
           htmlA = tpl('A'); htmlB = tpl('B');
         } else if (fmt === 'DDM') {
-          let tpl = (id) => `緯: <input type="number" id="latD_${id}" style="width:35px;">°<input type="number" id="latM_${id}" step="0.01" style="width:50px;">' 經: <input type="number" id="lngD_${id}" style="width:35px;">°<input type="number" id="lngM_${id}" step="0.01" style="width:50px;">'`;
+          let tpl = (id) => `緯: <input type="number" id="latD_${id}" style="width:52px;">°<input type="number" id="latM_${id}" step="0.01" style="width:68px;">' 經: <input type="number" id="lngD_${id}" style="width:52px;">°<input type="number" id="lngM_${id}" step="0.01" style="width:68px;">'`;
           htmlA = tpl('A'); htmlB = tpl('B');
         } else {
-          let tpl = (id) => `緯: <input type="number" id="latD_${id}" style="width:35px;">°<input type="number" id="latM_${id}" style="width:30px;">'<input type="number" id="latS_${id}" step="0.1" style="width:40px;">" 經: <input type="number" id="lngD_${id}" style="width:35px;">°<input type="number" id="lngM_${id}" style="width:30px;">'<input type="number" id="lngS_${id}" step="0.1" style="width:40px;">"`;
+          let tpl = (id) => `緯: <input type="number" id="latD_${id}" style="width:52px;">°<input type="number" id="latM_${id}" style="width:48px;">'<input type="number" id="latS_${id}" step="0.1" style="width:58px;">" 經: <input type="number" id="lngD_${id}" style="width:52px;">°<input type="number" id="lngM_${id}" style="width:48px;">'<input type="number" id="lngS_${id}" step="0.1" style="width:58px;">"`;
           htmlA = tpl('A'); htmlB = tpl('B');
         }
         container.innerHTML = `<div class="coord-row"><span style="color:#1976d2;">A點</span> ${htmlA} <button id="addABtn" class="coord-btn" style="background:#2196f3;">標記A點</button></div>
@@ -144,7 +219,19 @@
 
       map.on('click', (e) => addPointLogic(e.latlng));
 
-      function addPointLogic(latlng) {
+      function setStatus(text, color) {
+        const info = document.getElementById('info');
+        info.innerText = text;
+        if (color) info.style.color = color;
+      }
+
+      function clearAnalysisLayers() {
+        const keep = [markerA, markerB].filter(Boolean);
+        mapLayers.eachLayer(layer => { if (!keep.includes(layer)) mapLayers.removeLayer(layer); });
+        syncMarker = null; clickMarker = null;
+      }
+
+      function addPointLogic(latlng, afterApply) {
         if (points.length >= 2 || isFetchingPoint) return;
         isFetchingPoint = true;
         let currentIdx = points.length, markerName = currentIdx === 0 ? 'A點' : 'B點';
@@ -156,9 +243,10 @@
             let hUnit = document.getElementById('hUnit').value;
             marker.setTooltipContent(`${markerName}地表: ${hUnit==='m'?elev.toFixed(1):(elev*3.28084).toFixed(1)}${hUnit}`);
             points.push(latlng);
-            if (points.length === 1) document.getElementById('info').innerText = '已標記起點A，請標記目標B點...';
-            else if (points.length === 2) calculateTacticalData();
             isFetchingPoint = false;
+            if (afterApply) { afterApply(); return; }
+            if (points.length === 1) setStatus('已標記起點A，可標記B點，或輸入半徑與搜索高度做圓形分析', '#1565c0');
+            else if (points.length === 2) calculateTacticalData();
         }
 
         fetch(`https://api.open-meteo.com/v1/elevation?latitude=${latlng.lat.toFixed(5)}&longitude=${latlng.lng.toFixed(5)}`)
@@ -179,7 +267,7 @@
       }
 
       document.getElementById('resetBtn').addEventListener('click', () => {
-        points = []; cachedElevations = null; currentProfileCoords = []; chartClickedIndex = null;
+        points = []; cachedElevations = null; currentRays = null; analysisMode = null; circleRadiusM = 0; currentProfileCoords = []; chartClickedIndex = null;
         if(syncMarker) { mapLayers.removeLayer(syncMarker); syncMarker = null; }
         if(clickMarker) { mapLayers.removeLayer(clickMarker); clickMarker = null; }
         markerA = null; markerB = null; groundElevA = 0; groundElevB = 0; mapLayers.clearLayers();
@@ -199,8 +287,124 @@
         return (Math.atan2(y, x) * 180/Math.PI + 360) % 360;
       }
 
+      function fetchElevations(requestPoints, onDone) {
+        const chunkSize = 80;
+        let allElevs = [];
+        let totalChunks = Math.ceil(requestPoints.length / chunkSize);
+        function fetchChunk(index, chunkNum, retries = 2) {
+          if (index >= requestPoints.length) { onDone(allElevs); return; }
+          let progress = Math.round(((chunkNum - 1) / totalChunks) * 100);
+          setStatus(`正在掃描地形... 進度 ${progress}%`, '#d32f2f');
+          let chunk = requestPoints.slice(index, index + chunkSize);
+          let lats = chunk.map(p => p.lat.toFixed(5)).join(',');
+          let lngs = chunk.map(p => p.lng.toFixed(5)).join(',');
+          fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`)
+            .then(res => { if (!res.ok) throw new Error('API Rate Limit'); return res.json(); })
+            .then(data => {
+              if (data && data.elevation) {
+                allElevs = allElevs.concat(data.elevation);
+                setTimeout(() => fetchChunk(index + chunkSize, chunkNum + 1, 2), 350);
+              } else throw new Error('Empty Data');
+            })
+            .catch(err => {
+              if (retries > 0) {
+                setStatus(`地形資料忙碌中，等待重試... (剩餘 ${retries} 次)`, '#e65100');
+                setTimeout(() => fetchChunk(index, chunkNum, retries - 1), 1500);
+              } else {
+                allElevs = allElevs.concat(new Array(chunk.length).fill(0));
+                setTimeout(() => fetchChunk(index + chunkSize, chunkNum + 1, 2), 100);
+              }
+            });
+        }
+        fetchChunk(0, 1);
+      }
+
+      function ensurePointA(callback) {
+        if (points.length >= 1) { callback(); return; }
+        const ll = getManualCoords('A');
+        if (!ll) { setStatus('請先在地圖點選A點，或在上方輸入A點座標', '#d32f2f'); return; }
+        map.flyTo(ll, 12);
+        addPointLogic(ll, callback);
+      }
+
+      function startCircleAnalysis() {
+        const radiusVal = parseFloat(document.getElementById('radiusVal').value);
+        const searchH = parseFloat(document.getElementById('searchH').value);
+        if (!(radiusVal > 0) || isNaN(searchH) || searchH < 0) {
+          setStatus('請輸入正確的半徑與搜索高度', '#d32f2f');
+          return;
+        }
+        ensurePointA(() => calculateCircleData(radiusVal));
+      }
+
+      function calculateCircleData(radiusVal) {
+        const p1 = points[0];
+        const dUnit = document.getElementById('dUnit').value;
+        circleRadiusM = dUnit === 'km' ? radiusVal * 1000 : radiusVal * 1852;
+        analysisMode = 'circle';
+        currentTotalDist = circleRadiusM;
+        chartClickedIndex = null;
+        clearAnalysisLayers();
+        L.circle(p1, { radius: circleRadiusM, color: '#1976d2', weight: 2, dashArray: '6, 6', fill: false, interactive: false }).addTo(mapLayers);
+        map.fitBounds(L.latLng(p1).toBounds(circleRadiusM * 2.2));
+
+        let requestPoints = [];
+        currentRays = [];
+        for (let i = 0; i < circleRayCount; i++) {
+          const angle = i * (360 / circleRayCount);
+          let rayData = { angle: angle, pts: [] };
+          for (let j = 1; j <= circleStepCount; j++) {
+            const dist = circleRadiusM * (j / circleStepCount);
+            const pt = getDestination(p1.lat, p1.lng, dist, angle);
+            requestPoints.push(pt);
+            rayData.pts.push({ lat: pt.lat, lng: pt.lng, dist: dist });
+          }
+          currentRays.push(rayData);
+        }
+        setStatus('正在掃描圓形範圍地形...', '#d32f2f');
+        fetchElevations(requestPoints, elevs => {
+          cachedElevations = elevs;
+          redrawCircle();
+        });
+      }
+
+      function redrawCircle() {
+        if (!cachedElevations || !currentRays || analysisMode !== 'circle') return;
+        const hUnit = document.getElementById('hUnit').value;
+        const dUnit = document.getElementById('dUnit').value;
+        const searchH = parseFloat(document.getElementById('searchH').value) || 0;
+        clearAnalysisLayers();
+        L.circle(points[0], { radius: circleRadiusM, color: '#1976d2', weight: 2, dashArray: '6, 6', fill: false, interactive: false }).addTo(mapLayers);
+        const stats = drawShadows(currentRays, cachedElevations.map(e => e || 0), circleRayCount, circleStepCount, hUnit, searchH, true);
+        drawCircleChart(stats.maxVisibleByRay, dUnit);
+        const radiusText = dUnit === 'km' ? (circleRadiusM / 1000).toFixed(2) : (circleRadiusM / 1852).toFixed(2);
+        setStatus(`圓形分析完成：半徑 ${radiusText} ${dUnit}，搜索高度（離地）${searchH} ${hUnit}，可視比例約 ${stats.visiblePercent.toFixed(0)}%`, '#1565c0');
+      }
+
+      function drawCircleChart(maxVisibleByRay, dUnit) {
+        if (chartInstance) chartInstance.destroy();
+        const data = maxVisibleByRay.map((dist, i) => ({
+          x: i * (360 / circleRayCount),
+          y: Number((dUnit === 'km' ? dist / 1000 : dist / 1852).toFixed(2))
+        }));
+        chartInstance = new Chart(document.getElementById('elevationChart').getContext('2d'), {
+          type: 'line',
+          data: { datasets: [{ label: '各方位最遠可視距離', data: data, borderColor: '#1976d2', backgroundColor: 'rgba(25,118,210,0.18)', fill: true, pointRadius: 0, borderWidth: 2, tension: 0.15 }] },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { position: 'top', labels: { font: { size: 14 } } } },
+            scales: {
+              x: { type: 'linear', min: 0, max: 360, title: { display: true, text: '方位角 (°，0=北)', font: { size: 14 } }, ticks: { font: { size: 13 } } },
+              y: { min: 0, title: { display: true, text: dUnit === 'km' ? '距離 (km)' : '距離 (nm)', font: { size: 14 } }, ticks: { font: { size: 13 } } }
+            }
+          }
+        });
+      }
+
       function calculateTacticalData() {
         const p1 = points[0], p2 = points[1];
+        analysisMode = 'sector';
+        clearAnalysisLayers();
         currentTotalDist = map.distance(p1, p2); 
         const baseBearing = getBearing(p1.lat, p1.lng, p2.lat, p2.lng);
         
@@ -232,47 +436,10 @@
           currentRays.push(rayData);
         }
 
-        const chunkSize = 80;
-        let allElevs = [];
-        let totalChunks = Math.ceil(requestPoints.length / chunkSize);
-
-        function fetchChunk(index, chunkNum, retries = 2) {
-          if (index >= requestPoints.length) {
-            cachedElevations = allElevs;
-            redrawAll();
-            return;
-          }
-          
-          let progress = Math.round((chunkNum / totalChunks) * 100);
-          document.getElementById('info').innerText = `正在擴散掃描真實地形... 進度 ${progress}% (絕對同步解析度，約需 10 秒)`;
-          document.getElementById('info').style.color = '#d32f2f';
-          
-          let chunk = requestPoints.slice(index, index + chunkSize);
-          let lats = chunk.map(p => p.lat.toFixed(5)).join(',');
-          let lngs = chunk.map(p => p.lng.toFixed(5)).join(',');
-          let url = `https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`;
-          
-          fetch(url)
-            .then(res => { if (!res.ok) throw new Error('API Rate Limit'); return res.json(); })
-            .then(data => {
-              if (data && data.elevation) {
-                allElevs = allElevs.concat(data.elevation);
-                setTimeout(() => fetchChunk(index + chunkSize, chunkNum + 1, 2), 500); 
-              } else { throw new Error('Empty Data'); }
-            })
-            .catch(err => {
-              if (retries > 0) {
-                 document.getElementById('info').innerText = `API 忙碌中，等待重試... (剩餘 ${retries} 次)`;
-                 document.getElementById('info').style.color = '#ff9800';
-                 setTimeout(() => fetchChunk(index, chunkNum, retries - 1), 1500);
-              } else {
-                 console.warn("地形獲取失敗，強制填 0 防止死機");
-                 allElevs = allElevs.concat(new Array(chunk.length).fill(0));
-                 setTimeout(() => fetchChunk(index + chunkSize, chunkNum + 1, 2), 100);
-              }
-            });
-        }
-        fetchChunk(0, 1);
+        fetchElevations(requestPoints, elevs => {
+          cachedElevations = elevs;
+          redrawAll();
+        });
       }
 
       function redrawAll() {
@@ -294,14 +461,13 @@
         drawShadows(currentRays, vsElevs, dynamicRayCount, dynamicStepCount, hUnit);
         
         let distVal = dUnit === 'km' ? (currentTotalDist/1000).toFixed(2) : (currentTotalDist/1852).toFixed(2);
-        document.getElementById('info').style.color = '#1565c0';
-        document.getElementById('info').innerText = `掃描完成！擴散涵蓋半徑: ${distVal} ${dUnit} (點擊圖表可標記探測點)`;
+        setStatus(`掃描完成！擴散涵蓋半徑: ${distVal} ${dUnit} (點擊圖表可標記探測點)`, '#1565c0');
       }
 
-      function drawShadows(rays, vsElevs, rayCount, stepCount, hUnit) {
+      function drawShadows(rays, vsElevs, rayCount, stepCount, hUnit, targetHeightAGL, wrapAround) {
         let e_idx = 0;
         let hA_AGL = parseFloat(document.getElementById('hA').value) || 0;
-        let hB_AGL = parseFloat(document.getElementById('hB').value) || 0; 
+        let hB_AGL = (targetHeightAGL === undefined ? parseFloat(document.getElementById('hB').value) : targetHeightAGL) || 0;
         let losMode = document.getElementById('losMode').value;
         
         let groundA_u = hUnit === 'ft' ? (groundElevA * 3.28084) : groundElevA;
@@ -332,15 +498,33 @@
           }
         }
 
-        for(let i=0; i<rayCount - 1; i++) {
+        let visibleCells = 0, totalCells = 0;
+        const maxVisibleByRay = rays.map(ray => {
+          let farthest = 0;
+          ray.pts.forEach(pt => { if (pt.visible) farthest = Math.max(farthest, pt.dist); });
+          return farthest;
+        });
+        const rayPairs = wrapAround ? rayCount : rayCount - 1;
+        for(let i=0; i<rayPairs; i++) {
+          const next = (i + 1) % rayCount;
+          if (wrapAround) {
+            totalCells++;
+            if (rays[i].pts[0].visible || rays[next].pts[0].visible) {
+              visibleCells++;
+              L.polygon([[points[0].lat, points[0].lng], [rays[i].pts[0].lat, rays[i].pts[0].lng], [rays[next].pts[0].lat, rays[next].pts[0].lng]], { stroke: false, fillColor: 'url(#grid-pattern)', fillOpacity: 1, interactive: false }).addTo(mapLayers);
+            }
+          }
           for(let j=0; j<stepCount - 1; j++) {
-            if (rays[i].pts[j].visible || rays[i+1].pts[j].visible) {
-              let pA = [rays[i].pts[j].lat, rays[i].pts[j].lng], pB = [rays[i+1].pts[j].lat, rays[i+1].pts[j].lng];
-              let pC = [rays[i+1].pts[j+1].lat, rays[i+1].pts[j+1].lng], pD = [rays[i].pts[j+1].lat, rays[i].pts[j+1].lng];
+            totalCells++;
+            if (rays[i].pts[j].visible || rays[next].pts[j].visible) {
+              visibleCells++;
+              let pA = [rays[i].pts[j].lat, rays[i].pts[j].lng], pB = [rays[next].pts[j].lat, rays[next].pts[j].lng];
+              let pC = [rays[next].pts[j+1].lat, rays[next].pts[j+1].lng], pD = [rays[i].pts[j+1].lat, rays[i].pts[j+1].lng];
               L.polygon([pA, pB, pC, pD], { stroke: false, fillColor: 'url(#grid-pattern)', fillOpacity: 1, interactive: false }).addTo(mapLayers);
             }
           }
         }
+        return { visiblePercent: totalCells ? (visibleCells / totalCells * 100) : 0, maxVisibleByRay: maxVisibleByRay };
       }
 
       function drawChart(elevations, totalDist, hUnit, dUnit) {
