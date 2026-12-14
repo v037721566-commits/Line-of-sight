@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>戰術雷達地形遮障分析</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <meta name="theme-color" content="#4caf50">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="雷達遮障">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; width: 100%; font-family: sans-serif; overflow: hidden; background: #f0f0f0; }
+    #map { position: absolute; top: 0; left: 0; width: 100%; height: 50%; z-index: 1; }
+    #panel { position: absolute; top: 50%; left: 0; width: 100%; height: 50%; padding: 10px 15px; box-sizing: border-box; background: #fff; z-index: 1000; overflow-y: auto; box-shadow: 0 -2px 10px rgba(0,0,0,0.1); }
+    .input-row { display: flex; justify-content: space-between; margin-bottom: 10px; align-items: center; }
+    .input-group { display: flex; align-items: center; gap: 5px; font-weight: bold; font-size: 13px;}
+    input[type="number"] { width: 55px; padding: 4px; text-align: center; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; }
+    select { padding: 4px; font-size: 13px; border-radius: 4px; border: 1px solid #ccc; background: #fff;}
+    button { width: 100%; padding: 10px; background: #4caf50; color: white; border: none; border-radius: 5px; font-size: 15px; margin-bottom: 5px; font-weight: bold; cursor: pointer; }
+    #chart-wrapper { position: relative; height: 180px; width: 100%; margin-top: 5px; }
+    #info { font-size: 14px; text-align: center; color: #d32f2f; margin-bottom: 5px; font-weight: bold; }
+    
+    .elev-tooltip { background-color: rgba(255, 255, 255, 0.9); border: 2px solid #4caf50; color: #333; font-weight: bold; font-size: 13px; padding: 4px 8px; }
+    #coordPanel { background: #e8f5e9; padding: 8px; border-radius: 5px; margin-bottom: 10px; font-size: 13px; font-weight: bold; }
+    .coord-row { display: flex; align-items: center; gap: 5px; margin-top: 6px; flex-wrap: wrap; }
+    .coord-btn { padding: 5px 12px; margin-left: auto; border-radius: 4px; border: none; font-weight: bold; cursor: pointer; color: white; font-size: 12px; width: auto;}
+  </style>
+</head>
+<body>
+  <svg style="width:0;height:0;position:absolute;" aria-hidden="true" focusable="false">
+    <defs>
+      <pattern id="grid-pattern" width="6" height="6" patternUnits="userSpaceOnUse">
+        <path d="M 6 0 L 0 6 M 0 0 L 6 6" fill="none" stroke="#4caf50" stroke-width="1.5" stroke-opacity="0.85"/>
+      </pattern>
+    </defs>
+  </svg>
+
+  <div id="map"></div>
+  <div id="panel">
+    <div id="coordPanel">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <span>手動座標標記</span>
+        <select id="coordFormat">
+          <option value="DD">度 (DD)</option>
+          <option value="DDM">度分 (DDM)</option>
+          <option value="DMS">度分秒 (DMS)</option>
+        </select>
+      </div>
+      <div id="coordInputs"></div>
+    </div>
+
+    <div class="input-row">
+      <div class="input-group">高度: <select id="hUnit"><option value="m">公尺 (m)</option><option value="ft">英呎 (ft)</option></select></div>
+      <div class="input-group">距離: <select id="dUnit"><option value="km">公里 (km)</option><option value="nm">海浬 (nm)</option></select></div>
+      <div class="input-group">模式:
+        <select id="losMode">
+          <option value="radar" selected>雷達 (4/3R折射)</option>
+          <option value="visual">肉眼 (標準曲率)</option>
+          <option value="straight">直線 (無曲率)</option>
+        </select>
+      </div>
+    </div>
+    <div class="input-row">
+      <div class="input-group"><span>A點天線高</span>: <input type="number" id="hA" value="2"></div>
+      <div class="input-group"><span>B點目標高</span>: <input type="number" id="hB" value="2"></div>
+    </div>
+    
+    <button id="resetBtn">清除並重新選點</button>
+    <div id="info">請在地圖上點擊(或輸入座標)設定起點A...</div>
+    <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
+  </div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(err => console.log('SW 註冊失敗:', err));
+      });
+    }
+
+    window.onload = function() {
+      const map = L.map('map').setView([23.6, 120.9], 7);
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri'
+      }).addTo(map);
+      setTimeout(function() { map.invalidateSize(); }, 500);
+
+      let mapLayers = L.layerGroup().addTo(map);
+      let points = [], chartInstance = null, cachedElevations = null, currentRays = null, currentTotalDist = 0;
+      let markerA = null, markerB = null, groundElevA = 0, groundElevB = 0, currentProfileCoords = [], syncMarker = null, isFetchingPoint = false;
+      let clickMarker = null, chartClickedIndex = null; 
+      
+      let dynamicRayCount = 31, dynamicStepCount = 50; 
+
+      updateCoordInputs();
+      document.getElementById('coordFormat').addEventListener('change', updateCoordInputs);
+      const redrawTriggers = ['hUnit', 'dUnit', 'losMode', 'hA', 'hB'];
+      redrawTriggers.forEach(id => {
+        document.getElementById(id).addEventListener('change', function() { if(cachedElevations) redrawAll(); });
+      });
+
+      function updateCoordInputs() {
+        const fmt = document.getElementById('coordFormat').value;
+        const container = document.getElementById('coordInputs');
+        let htmlA = '', htmlB = '';
+
+        if (fmt === 'DD') {
+          let tpl = (id) => `緯: <input type="number" id="latDD_${id}" step="0.0001" style="width:70px;" placeholder="23.5"> 經: <input type="number" id="lngDD_${id}" step="0.0001" style="width:70px;" placeholder="121.0">`;
+          htmlA = tpl('A'); htmlB = tpl('B');
+        } else if (fmt === 'DDM') {
+          let tpl = (id) => `緯: <input type="number" id="latD_${id}" style="width:35px;">°<input type="number" id="latM_${id}" step="0.01" style="width:50px;">' 經: <input type="number" id="lngD_${id}" style="width:35px;">°<input type="number" id="lngM_${id}" step="0.01" style="width:50px;">'`;
+          htmlA = tpl('A'); htmlB = tpl('B');
+        } else {
+          let tpl = (id) => `緯: <input type="number" id="latD_${id}" style="width:35px;">°<input type="number" id="latM_${id}" style="width:30px;">'<input type="number" id="latS_${id}" step="0.1" style="width:40px;">" 經: <input type="number" id="lngD_${id}" style="width:35px;">°<input type="number" id="lngM_${id}" style="width:30px;">'<input type="number" id="lngS_${id}" step="0.1" style="width:40px;">"`;
+          htmlA = tpl('A'); htmlB = tpl('B');
+        }
+        container.innerHTML = `<div class="coord-row"><span style="color:#1976d2;">A點</span> ${htmlA} <button id="addABtn" class="coord-btn" style="background:#2196f3;">標記A點</button></div>
+                               <div class="coord-row"><span style="color:#f57c00;">B點</span> ${htmlB} <button id="addBBtn" class="coord-btn" style="background:#ff9800;">標記B點</button></div>`;
+        document.getElementById('addABtn').addEventListener('click', () => { if (points.length > 0) alert('A點已存在'); else handleManual('A'); });
+        document.getElementById('addBBtn').addEventListener('click', () => { if (points.length === 0) alert('請先標記A點'); else if (points.length >= 2) alert('B點已存在'); else handleManual('B'); });
+      }
+
+      function handleManual(type) {
+        let ll = getManualCoords(type);
+        if (ll) { map.flyTo(ll, 12); addPointLogic(ll); } else alert('請檢查座標輸入！');
+      }
+
+      function getManualCoords(type) {
+        const fmt = document.getElementById('coordFormat').value;
+        let lat = 0, lng = 0;
+        try {
+          if (fmt === 'DD') { lat = parseFloat(document.getElementById(`latDD_${type}`).value); lng = parseFloat(document.getElementById(`lngDD_${type}`).value); }
+          else if (fmt === 'DDM') { lat = parseFloat(document.getElementById(`latD_${type}`).value||0) + parseFloat(document.getElementById(`latM_${type}`).value||0)/60; lng = parseFloat(document.getElementById(`lngD_${type}`).value||0) + parseFloat(document.getElementById(`lngM_${type}`).value||0)/60; }
+          else { lat = parseFloat(document.getElementById(`latD_${type}`).value||0) + parseFloat(document.getElementById(`latM_${type}`).value||0)/60 + parseFloat(document.getElementById(`latS_${type}`).value||0)/3600; lng = parseFloat(document.getElementById(`lngD_${type}`).value||0) + parseFloat(document.getElementById(`lngM_${type}`).value||0)/60 + parseFloat(document.getElementById(`lngS_${type}`).value||0)/3600; }
+          if (isNaN(lat) || isNaN(lng)) return null; return L.latLng(lat, lng);
+        } catch(e) { return null; }
+      }
+
+      map.on('click', (e) => addPointLogic(e.latlng));
+
+      function addPointLogic(latlng) {
+        if (points.length >= 2 || isFetchingPoint) return;
+        isFetchingPoint = true;
+        let currentIdx = points.length, markerName = currentIdx === 0 ? 'A點' : 'B點';
+        let marker = L.marker(latlng).addTo(mapLayers).bindTooltip(`${markerName} (高度讀取中...)`, {permanent: true, direction: currentIdx===0?'right':'left', className: 'elev-tooltip'}).openTooltip();
+        if (currentIdx === 0) markerA = marker; else markerB = marker;
+
+        function applyElev(elev) {
+            if (currentIdx === 0) groundElevA = elev; else groundElevB = elev;
+            let hUnit = document.getElementById('hUnit').value;
+            marker.setTooltipContent(`${markerName}地表: ${hUnit==='m'?elev.toFixed(1):(elev*3.28084).toFixed(1)}${hUnit}`);
+            points.push(latlng);
+            if (points.length === 1) document.getElementById('info').innerText = '已標記起點A，請標記目標B點...';
+            else if (points.length === 2) calculateTacticalData();
+            isFetchingPoint = false;
+        }
+
+        fetch(`https://api.open-meteo.com/v1/elevation?latitude=${latlng.lat.toFixed(5)}&longitude=${latlng.lng.toFixed(5)}`)
+          .then(res => { if (!res.ok) throw new Error('Open-Meteo 受限'); return res.json(); })
+          .then(data => {
+            if (data.error || data.elevation === undefined) throw new Error('資料異常');
+            applyElev(data.elevation[0]);
+          })
+          .catch(err => {
+            fetch(`https://api.opentopodata.org/v1/srtm30m?locations=${latlng.lat.toFixed(5)},${latlng.lng.toFixed(5)}`)
+              .then(res => res.json())
+              .then(data => {
+                if (data && data.results && data.results.length > 0) applyElev(data.results[0].elevation || 0);
+                else applyElev(0);
+              })
+              .catch(e => { alert('⚠️ 警告：高程 API 皆無法連線，將暫以 0m 計算。'); applyElev(0); });
+          });
+      }
+
+      document.getElementById('resetBtn').addEventListener('click', () => {
+        points = []; cachedElevations = null; currentProfileCoords = []; chartClickedIndex = null;
+        if(syncMarker) { mapLayers.removeLayer(syncMarker); syncMarker = null; }
+        if(clickMarker) { mapLayers.removeLayer(clickMarker); clickMarker = null; }
+        markerA = null; markerB = null; groundElevA = 0; groundElevB = 0; mapLayers.clearLayers();
+        if(chartInstance) chartInstance.destroy(); document.getElementById('info').innerText = '請在地圖上點擊(或輸入座標)設定起點A...';
+      });
+
+      function getDestination(lat, lng, dist, bearing) {
+        const R = 6371e3, d = dist, brng = bearing * Math.PI / 180, lat1 = lat * Math.PI / 180, lon1 = lng * Math.PI / 180;
+        const lat2 = Math.asin(Math.sin(lat1)*Math.cos(d/R) + Math.cos(lat1)*Math.sin(d/R)*Math.cos(brng));
+        const lon2 = lon1 + Math.atan2(Math.sin(brng)*Math.sin(d/R)*Math.cos(lat1), Math.cos(d/R)-Math.sin(lat1)*Math.sin(lat2));
+        return { lat: lat2 * 180/Math.PI, lng: lon2 * 180/Math.PI };
+      }
+
+      function getBearing(lat1, lng1, lat2, lng2) {
+        const φ1 = lat1 * Math.PI/180, φ2 = lat2 * Math.PI/180, Δλ = (lng2-lng1) * Math.PI/180;
+        const y = Math.sin(Δλ) * Math.cos(φ2), x = Math.cos(φ1)*Math.sin(φ2) - Math.sin(φ1)*Math.cos(φ2)*Math.cos(Δλ);
+        return (Math.atan2(y, x) * 180/Math.PI + 360) % 360;
+      }
+
+      function calculateTacticalData() {
+        const p1 = points[0], p2 = points[1];
+        currentTotalDist = map.distance(p1, p2); 
+        const baseBearing = getBearing(p1.lat, p1.lng, p2.lat, p2.lng);
+        
+        chartClickedIndex = null;
+        if(clickMarker) { mapLayers.removeLayer(clickMarker); clickMarker = null; }
+
+        let sectorPoints = [p1];
+        for(let a = baseBearing - 60; a <= baseBearing + 60; a += 4) { sectorPoints.push(getDestination(p1.lat, p1.lng, currentTotalDist, a)); }
+        L.polygon(sectorPoints, {color: 'orange', fill: false, weight: 2, dashArray: '5, 5', interactive: false}).addTo(mapLayers);
+        L.polyline([p1, p2], {color: '#4caf50', weight: 3}).addTo(mapLayers);
+        
+        let requestPoints = [];
+        currentProfileCoords = [];
+        for(let i=0; i<=50; i++){
+          let pt = getDestination(p1.lat, p1.lng, currentTotalDist * (i/50), baseBearing);
+          requestPoints.push(pt); currentProfileCoords.push(pt);
+        }
+
+        currentRays = [];
+        for(let i=0; i<dynamicRayCount; i++) {
+          let angle = baseBearing - 60 + (i * 4);
+          let rayData = { angle: angle, pts: [] };
+          for(let j=1; j<=dynamicStepCount; j++) {
+            let dist = currentTotalDist * (j / dynamicStepCount);
+            let pt = getDestination(p1.lat, p1.lng, dist, angle);
+            requestPoints.push(pt);
+            rayData.pts.push({ lat: pt.lat, lng: pt.lng, dist: dist });
+          }
+          currentRays.push(rayData);
+        }
+
+        const chunkSize = 80;
+        let allElevs = [];
+        let totalChunks = Math.ceil(requestPoints.length / chunkSize);
+
+        function fetchChunk(index, chunkNum, retries = 2) {
+          if (index >= requestPoints.length) {
+            cachedElevations = allElevs;
+            redrawAll();
+            return;
+          }
+          
+          let progress = Math.round((chunkNum / totalChunks) * 100);
+          document.getElementById('info').innerText = `正在擴散掃描真實地形... 進度 ${progress}% (絕對同步解析度，約需 10 秒)`;
+          document.getElementById('info').style.color = '#d32f2f';
+          
+          let chunk = requestPoints.slice(index, index + chunkSize);
+          let lats = chunk.map(p => p.lat.toFixed(5)).join(',');
+          let lngs = chunk.map(p => p.lng.toFixed(5)).join(',');
+          let url = `https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`;
+          
+          fetch(url)
+            .then(res => { if (!res.ok) throw new Error('API Rate Limit'); return res.json(); })
+            .then(data => {
+              if (data && data.elevation) {
+                allElevs = allElevs.concat(data.elevation);
+                setTimeout(() => fetchChunk(index + chunkSize, chunkNum + 1, 2), 500); 
+              } else { throw new Error('Empty Data'); }
+            })
+            .catch(err => {
+              if (retries > 0) {
+                 document.getElementById('info').innerText = `API 忙碌中，等待重試... (剩餘 ${retries} 次)`;
+                 document.getElementById('info').style.color = '#ff9800';
+                 setTimeout(() => fetchChunk(index, chunkNum, retries - 1), 1500);
+              } else {
+                 console.warn("地形獲取失敗，強制填 0 防止死機");
+                 allElevs = allElevs.concat(new Array(chunk.length).fill(0));
+                 setTimeout(() => fetchChunk(index + chunkSize, chunkNum + 1, 2), 100);
+              }
+            });
+        }
+        fetchChunk(0, 1);
+      }
+
+      function redrawAll() {
+        if(!cachedElevations || !currentRays) return;
+        const hUnit = document.getElementById('hUnit').value, dUnit = document.getElementById('dUnit').value;
+        const profileElevs = cachedElevations.slice(0, 51).map(e => e || 0);
+        const vsElevs = cachedElevations.slice(51).map(e => e || 0);
+        
+        mapLayers.eachLayer(layer => { if(layer instanceof L.Polygon && layer.options.fillColor === 'url(#grid-pattern)') mapLayers.removeLayer(layer); });
+
+        let valA = hUnit === 'm' ? groundElevA.toFixed(1) : (groundElevA * 3.28084).toFixed(1);
+        let valB = hUnit === 'm' ? groundElevB.toFixed(1) : (groundElevB * 3.28084).toFixed(1);
+        if(markerA) markerA.setTooltipContent(`A地表: ${valA}${hUnit}`);
+        if(markerB) markerB.setTooltipContent(`B地表: ${valB}${hUnit}`);
+
+        if(clickMarker) { mapLayers.removeLayer(clickMarker); clickMarker = null; }
+
+        drawChart(profileElevs, currentTotalDist, hUnit, dUnit);
+        drawShadows(currentRays, vsElevs, dynamicRayCount, dynamicStepCount, hUnit);
+        
+        let distVal = dUnit === 'km' ? (currentTotalDist/1000).toFixed(2) : (currentTotalDist/1852).toFixed(2);
+        document.getElementById('info').style.color = '#1565c0';
+        document.getElementById('info').innerText = `掃描完成！擴散涵蓋半徑: ${distVal} ${dUnit} (點擊圖表可標記探測點)`;
+      }
+
+      function drawShadows(rays, vsElevs, rayCount, stepCount, hUnit) {
+        let e_idx = 0;
+        let hA_AGL = parseFloat(document.getElementById('hA').value) || 0;
+        let hB_AGL = parseFloat(document.getElementById('hB').value) || 0; 
+        let losMode = document.getElementById('losMode').value;
+        
+        let groundA_u = hUnit === 'ft' ? (groundElevA * 3.28084) : groundElevA;
+        let absA = groundA_u + hA_AGL; 
+        let Re = 6371000; if (losMode === 'radar') Re = 6371000 * (4/3);
+        
+        for(let i=0; i<rayCount; i++) {
+          let max_slope = -Infinity; 
+          for(let j=0; j<stepCount; j++) {
+            let ground_elev = vsElevs[e_idx++];
+            let dist = rays[i].pts[j].dist;
+            if (dist === 0) dist = 0.001; 
+            
+            let terrain_val = hUnit === 'ft' ? (ground_elev * 3.28084) : ground_elev;
+            let earth_drop = 0;
+            if (losMode !== 'straight') { earth_drop = hUnit === 'ft' ? ((dist * dist)/(2 * Re) * 3.28084) : ((dist * dist)/(2 * Re)); }
+            
+            let terrain_effective = terrain_val - earth_drop;
+            let slope_terrain = (terrain_effective - absA) / dist;
+            
+            let target_effective = terrain_effective + hB_AGL;
+            let slope_target = (target_effective - absA) / dist;
+            
+            if (slope_target >= max_slope) rays[i].pts[j].visible = true;
+            else rays[i].pts[j].visible = false;
+
+            if (slope_terrain > max_slope) max_slope = slope_terrain; 
+          }
+        }
+
+        for(let i=0; i<rayCount - 1; i++) {
+          for(let j=0; j<stepCount - 1; j++) {
+            if (rays[i].pts[j].visible || rays[i+1].pts[j].visible) {
+              let pA = [rays[i].pts[j].lat, rays[i].pts[j].lng], pB = [rays[i+1].pts[j].lat, rays[i+1].pts[j].lng];
+              let pC = [rays[i+1].pts[j+1].lat, rays[i+1].pts[j+1].lng], pD = [rays[i].pts[j+1].lat, rays[i].pts[j+1].lng];
+              L.polygon([pA, pB, pC, pD], { stroke: false, fillColor: 'url(#grid-pattern)', fillOpacity: 1, interactive: false }).addTo(mapLayers);
+            }
+          }
+        }
+      }
+
+      function drawChart(elevations, totalDist, hUnit, dUnit) {
+        let hA_AGL = parseFloat(document.getElementById('hA').value) || 0, hB_AGL = parseFloat(document.getElementById('hB').value) || 0;
+        let losMode = document.getElementById('losMode').value;
+        let groundA_u = hUnit === 'ft' ? (groundElevA * 3.28084) : groundElevA, groundB_u = hUnit === 'ft' ? (groundElevB * 3.28084) : groundElevB;
+        let absA = groundA_u + hA_AGL, absB = groundB_u + hB_AGL;
+        let Re = 6371000; if (losMode === 'radar') Re = 6371000 * (4/3);
+
+        let terrainData = [], losData = [];
+        let isBlocked = false; 
+
+        for(let i=0; i<=50; i++) {
+          let x_metric = totalDist * (i/50);
+          let x_val = Number((dUnit === 'km' ? (x_metric / 1000) : (x_metric / 1852)).toFixed(2));
+          let bulge_metric = losMode !== 'straight' ? (x_metric * (totalDist - x_metric)) / (2 * Re) : 0;
+          let realElev_metric = elevations[i] + bulge_metric;
+          let losElev_u = absA + (absB - absA) * (x_metric / totalDist);
+
+          let y_terrain = hUnit === 'm' ? realElev_metric : (realElev_metric * 3.28084);
+          let y_los = hUnit === 'm' ? losElev_u : (losElev_u * 3.28084);
+
+          terrainData.push({x: x_val, y: Number(y_terrain.toFixed(1))});
+          losData.push({x: x_val, y: Number(y_los.toFixed(1))}); 
+          
+          if (y_terrain >= y_los && i > 0) isBlocked = true;
+        }
+
+        let probeData = [];
+        if (chartClickedIndex !== null && chartClickedIndex < terrainData.length) {
+            let x_val = terrainData[chartClickedIndex].x;
+            let target_y = terrainData[chartClickedIndex].y + hB_AGL;
+            probeData = [
+                { x: 0, y: losData[0].y },
+                { x: x_val, y: target_y }
+            ];
+        }
+
+        if(chartInstance) chartInstance.destroy();
+        let labelText = losMode === 'visual' ? '地形+地球曲率' : (losMode === 'radar' ? '地形+曲率+雷達折射' : '原始地形');
+        let losLabelText = isBlocked ? '直視線(LOS) - 中途遮蔽' : '直視線(LOS) - 抵達目標';
+
+        chartInstance = new Chart(document.getElementById('elevationChart').getContext('2d'), {
+          type: 'line',
+          data: { datasets: [
+              { label: labelText, data: terrainData, borderColor: '#2ca02c', backgroundColor: 'rgba(44, 160, 44, 0.2)', fill: true, pointRadius: 0, borderWidth: 2, tension: 0.1 },
+              { label: losLabelText, data: losData, borderColor: '#d32f2f', borderDash: [5, 5], fill: false, pointRadius: 0, borderWidth: 2 },
+              { label: '圖表點擊探測', data: probeData, borderColor: '#9c27b0', borderDash: [6, 6], fill: false, pointRadius: [0, 6], pointBackgroundColor: '#9c27b0', borderWidth: 2 }
+          ]},
+          options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'nearest', axis: 'x', intersect: false }, plugins: { legend: { position: 'top' } },
+            scales: { y: { title: { display: true, text: hUnit === 'm' ? '絕對海拔 (m)' : '絕對海拔 (ft)' } }, x: { type: 'linear', title: { display: true, text: dUnit === 'km' ? '距離 (km)' : '距離 (nm)' } } },
+            
+            onClick: (e, activeElements) => {
+              if (activeElements && activeElements.length > 0) {
+                chartClickedIndex = activeElements[0].index;
+                let x_val = terrainData[chartClickedIndex].x;
+                let target_y = terrainData[chartClickedIndex].y + hB_AGL;
+
+                chartInstance.data.datasets[2].data = [
+                    { x: 0, y: losData[0].y },
+                    { x: x_val, y: target_y }
+                ];
+                chartInstance.update();
+
+                let coord = currentProfileCoords[chartClickedIndex];
+                if (coord) {
+                  if (clickMarker) mapLayers.removeLayer(clickMarker);
+                  clickMarker = L.circleMarker([coord.lat, coord.lng], {
+                    radius: 7, color: '#fff', weight: 2, fillColor: '#9c27b0', fillOpacity: 1, zIndexOffset: 1000
+                  }).addTo(mapLayers);
+                  clickMarker.bindTooltip(`探測點: ${target_y.toFixed(1)}${hUnit} (含目標高)`, {
+                    permanent: true, direction: 'top', className: 'elev-tooltip'
+                  }).openTooltip();
+                }
+              }
+            },
+            
+            onHover: (e, activeElements) => {
+              if (activeElements.length > 0) {
+                let coord = currentProfileCoords[activeElements[0].index];
+                if (coord) { if (!syncMarker) syncMarker = L.circleMarker([coord.lat, coord.lng], { radius: 6, color: '#fff', weight: 2, fillColor: '#ffeb3b', fillOpacity: 1, zIndexOffset: 999 }).addTo(mapLayers); else syncMarker.setLatLng([coord.lat, coord.lng]); }
+              } else if (syncMarker) { mapLayers.removeLayer(syncMarker); syncMarker = null; }
+            }
+          }
+        });
+      }
+    };
+  </script>
+</body>
+</html>
