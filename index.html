@@ -132,7 +132,7 @@
     </div>
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v20（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v21（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -516,7 +516,8 @@
             if (afterApply) { afterApply(); return; }
             if (points.length === 1) setStatus('已標記起點A，可標記B點後按「開始分析」，或做圓形分析', '#1565c0');
             else if (points.length === 2) {
-              setStatus('已標記A、B點，請按「開始分析」', '#1565c0');
+              if (analysisMode === 'circle' && cachedElevations) calculateProfileData();
+              else setStatus('已標記A、B點，請按「開始分析」', '#1565c0');
             }
         }
 
