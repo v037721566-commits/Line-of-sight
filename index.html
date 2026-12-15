@@ -26,7 +26,13 @@
     #panelHandle { flex: 0 0 auto; min-height: 46px; padding: 6px 12px; background: #e8f5e9; border-bottom: 1px solid #c8e6c9; display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: bold; touch-action: none; user-select: none; -webkit-user-select: none; cursor: ns-resize; }
     #panelHandle .grip { width: 52px; height: 6px; border-radius: 3px; background: #81c784; margin: 0 auto; flex: 0 0 auto; }
     #panelHandle .handle-label { flex: 1 1 auto; text-align: center; }
-    #panelToggle { width: auto; margin: 0; padding: 7px 12px; font-size: 15px; flex: 0 0 auto; }
+    #panelToggle, #settingsBtn { width: auto; margin: 0; padding: 7px 12px; font-size: 15px; flex: 0 0 auto; }
+    #settingsBtn { background: #607d8b; }
+    #settingsBtn.open { background: #37474f; }
+    #settingsPanel { display: none; background: #eceff1; padding: 11px; border-radius: 8px; margin-bottom: 12px; font-size: 17px; font-weight: bold; }
+    #settingsPanel.open { display: block; }
+    .unit-label { min-width: 28px; }
+    .ref-select { padding: 9px 4px; }
     #panelContent { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); font-size: 17px; }
     .input-row { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 12px; align-items: center; }
     .input-group { display: flex; align-items: center; gap: 7px; font-weight: bold; font-size: 17px; }
@@ -58,47 +64,36 @@
   <div id="map"></div>
   <div id="statusBar"><div id="info">請在地圖上點擊(或輸入座標)設定起點A...</div></div>
   <div id="panel">
-    <div id="panelHandle" aria-label="上下拖曳調整輸入區大小"><span class="grip"></span><span class="handle-label">輸入區（上下拖曳）</span><button type="button" id="panelToggle">放大</button></div>
+    <div id="panelHandle" aria-label="上下拖曳調整輸入區大小"><span class="grip"></span><span class="handle-label">輸入區（上下拖曳）</span><button type="button" id="settingsBtn" aria-expanded="false">設定</button><button type="button" id="panelToggle">放大</button></div>
     <div id="panelContent">
+    <div id="settingsPanel">
+      <div class="input-row" style="margin-bottom:0;">
+        <div class="input-group"><span>座標格式</span>: <select id="coordFormat"><option value="DD">度 (DD)</option><option value="DDM" selected>度分 (DDM)</option><option value="DMS">度分秒 (DMS)</option></select></div>
+        <div class="input-group"><span>高度單位</span>: <select id="hUnit"><option value="m">公尺 (m)</option><option value="ft" selected>英呎 (ft)</option></select></div>
+        <div class="input-group"><span>距離單位</span>: <select id="dUnit"><option value="km">公里 (km)</option><option value="nm" selected>海浬 (nm)</option></select></div>
+        <div class="input-group"><span>模式</span>: <select id="losMode"><option value="radar" selected>雷達 (4/3R折射)</option><option value="visual">肉眼 (標準曲率)</option><option value="straight">直線 (無曲率)</option></select></div>
+      </div>
+    </div>
+
     <div id="circlePanel">
       <div>圓形範圍搜索（只需A點）</div>
       <div class="input-row" style="margin-top:10px;">
-        <div class="input-group"><span>半徑</span>: <input type="number" id="radiusVal" value="10" step="0.1" min="0.1"> <span id="radiusUnit">nm</span></div>
-        <div class="input-group"><span>搜索高度（MSL）</span>: <input type="number" id="searchH" value="1000" step="1" min="0"> <span id="searchHUnit">ft</span></div>
+        <div class="input-group"><span>半徑</span>: <input type="number" id="radiusVal" value="10" step="0.1" min="0.1"> <span id="radiusUnit" class="unit-label">nm</span></div>
+        <div class="input-group"><span>搜索高度</span>: <input type="number" id="searchH" value="1000" step="1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="searchHRef" class="ref-select" aria-label="搜索高度基準"><option value="AGL">AGL</option><option value="MSL" selected>MSL</option></select></div>
       </div>
       <button type="button" id="circleBtn">分析圓形範圍可視區</button>
-      <div class="hint">輸入A點座標（或在地圖點選A點），再輸入半徑與搜索高度（MSL，海平面高度）即可分析；綠色格紋為該搜索高度可視範圍。</div>
+      <div class="hint">輸入A點座標（或在地圖點選A點），再輸入半徑與搜索高度即可分析；綠色格紋為該搜索高度可視範圍。</div>
     </div>
 
     <div id="coordPanel">
-      <div style="display: flex; justify-content: space-between; align-items: center;">
-        <span>手動座標標記</span>
-        <select id="coordFormat">
-          <option value="DD">度 (DD)</option>
-          <option value="DDM" selected>度分 (DDM)</option>
-          <option value="DMS">度分秒 (DMS)</option>
-        </select>
-      </div>
+      <div>A、B點座標</div>
       <div id="coordInputs"></div>
-      <button type="button" id="startBtn" style="margin-top:10px;">開始分析</button>
-    </div>
-
-    <div class="input-row">
-      <div class="input-group">高度: <select id="hUnit"><option value="m">公尺 (m)</option><option value="ft" selected>英呎 (ft)</option></select></div>
-      <div class="input-group">距離: <select id="dUnit"><option value="km">公里 (km)</option><option value="nm" selected>海浬 (nm)</option></select></div>
-      <div class="input-group">模式:
-        <select id="losMode">
-          <option value="radar" selected>雷達 (4/3R折射)</option>
-          <option value="visual">肉眼 (標準曲率)</option>
-          <option value="straight">直線 (無曲率)</option>
-        </select>
+      <div class="input-row" style="margin-top:12px;">
+        <div class="input-group"><span>A點天線高</span>: <input type="number" id="hA" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hARef" class="ref-select" aria-label="A點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select></div>
+        <div class="input-group"><span>B點天線高</span>: <input type="number" id="hB" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hBRef" class="ref-select" aria-label="B點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select></div>
       </div>
+      <button type="button" id="startBtn">開始分析</button>
     </div>
-    <div class="input-row">
-      <div class="input-group"><span>A點天線高</span>: <input type="number" id="hA" value="0" step="0.1" min="0"></div>
-      <div class="input-group"><span>B點目標高</span>: <input type="number" id="hB" value="0" step="0.1" min="0"></div>
-    </div>
-
 
     <button id="resetBtn">清除並重新選點</button>
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
@@ -165,7 +160,7 @@
         }
         let dragging = false, startY = 0, startH = 0;
         handle.addEventListener('pointerdown', e => {
-          if (e.target === toggle) return;
+          if (e.target.closest('button')) return;
           dragging = true; startY = e.clientY; startH = panel.getBoundingClientRect().height;
           handle.setPointerCapture(e.pointerId);
           e.preventDefault();
@@ -188,13 +183,26 @@
 
       function syncUnitLabels() {
         document.getElementById('radiusUnit').innerText = document.getElementById('dUnit').value;
-        document.getElementById('searchHUnit').innerText = document.getElementById('hUnit').value;
+        document.querySelectorAll('.hUnitLabel').forEach(el => { el.innerText = document.getElementById('hUnit').value; });
+      }
+
+      // 高度基準：AGL = 離地高度，MSL = 海平面絕對高度（皆以目前高度單位計）
+      function heightAbs(value, ref, groundElevM, hUnit) {
+        if (ref === 'MSL') return value;
+        const ground_u = hUnit === 'ft' ? groundElevM * 3.28084 : groundElevM;
+        return ground_u + value;
+      }
+      function getAbsA(hUnit) {
+        return heightAbs(parseFloat(document.getElementById('hA').value) || 0, document.getElementById('hARef').value, groundElevA, hUnit);
+      }
+      function getAbsB(hUnit) {
+        return heightAbs(parseFloat(document.getElementById('hB').value) || 0, document.getElementById('hBRef').value, groundElevB, hUnit);
       }
 
       updateCoordInputs();
       syncUnitLabels();
       document.getElementById('coordFormat').addEventListener('change', updateCoordInputs);
-      const redrawTriggers = ['hUnit', 'dUnit', 'losMode', 'hA', 'hB', 'searchH'];
+      const redrawTriggers = ['hUnit', 'dUnit', 'losMode', 'hA', 'hB', 'searchH', 'hARef', 'hBRef', 'searchHRef'];
       redrawTriggers.forEach(id => {
         document.getElementById(id).addEventListener('change', function() {
           syncUnitLabels();
@@ -210,6 +218,14 @@
       document.getElementById('startBtn').addEventListener('click', () => {
         if (isAnalyzing) stopAnalysis();
         else startSectorAnalysis();
+      });
+      document.getElementById('settingsBtn').addEventListener('click', () => {
+        const panel = document.getElementById('settingsPanel');
+        const btn = document.getElementById('settingsBtn');
+        const open = panel.classList.toggle('open');
+        btn.classList.toggle('open', open);
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) document.getElementById('panelContent').scrollTop = 0;
       });
 
       function updateCoordInputs() {
@@ -438,10 +454,10 @@
         const searchH = parseFloat(document.getElementById('searchH').value) || 0;
         clearAnalysisLayers();
         L.circle(points[0], { radius: circleRadiusM, color: '#1976d2', weight: 2, dashArray: '6, 6', fill: false, interactive: false }).addTo(mapLayers);
-        const stats = drawShadows(currentRays, cachedElevations.map(e => e || 0), circleRayCount, circleStepCount, hUnit, searchH, true, true);
+        const stats = drawShadows(currentRays, cachedElevations.map(e => e || 0), circleRayCount, circleStepCount, hUnit, searchH, true, document.getElementById('searchHRef').value === 'MSL');
         drawCircleChart(stats.maxVisibleByRay, dUnit);
         const radiusText = dUnit === 'km' ? (circleRadiusM / 1000).toFixed(2) : (circleRadiusM / 1852).toFixed(2);
-        setStatus(`圓形分析完成：半徑 ${radiusText} ${dUnit}，搜索高度（MSL）${searchH} ${hUnit}，可視比例約 ${stats.visiblePercent.toFixed(0)}%`, '#1565c0');
+        setStatus(`圓形分析完成：半徑 ${radiusText} ${dUnit}，搜索高度 ${searchH} ${hUnit} ${document.getElementById('searchHRef').value}，可視比例約 ${stats.visiblePercent.toFixed(0)}%`, '#1565c0');
       }
 
       function drawCircleChart(maxVisibleByRay, dUnit) {
@@ -521,7 +537,7 @@
         if(clickMarker) { mapLayers.removeLayer(clickMarker); clickMarker = null; }
 
         drawChart(profileElevs, currentTotalDist, hUnit, dUnit);
-        drawShadows(currentRays, vsElevs, dynamicRayCount, dynamicStepCount, hUnit);
+        drawShadows(currentRays, vsElevs, dynamicRayCount, dynamicStepCount, hUnit, parseFloat(document.getElementById('hB').value) || 0, false, document.getElementById('hBRef').value === 'MSL');
         
         let distVal = dUnit === 'km' ? (currentTotalDist/1000).toFixed(2) : (currentTotalDist/1852).toFixed(2);
         setStatus(`掃描完成！擴散涵蓋半徑: ${distVal} ${dUnit} (點擊圖表可標記探測點)`, '#1565c0');
@@ -533,8 +549,7 @@
         let hB_AGL = (targetHeight === undefined ? parseFloat(document.getElementById('hB').value) : targetHeight) || 0;
         let losMode = document.getElementById('losMode').value;
         
-        let groundA_u = hUnit === 'ft' ? (groundElevA * 3.28084) : groundElevA;
-        let absA = groundA_u + hA_AGL; 
+        let absA = getAbsA(hUnit);
         let Re = 6371000; if (losMode === 'radar') Re = 6371000 * (4/3);
         
         for(let i=0; i<rayCount; i++) {
@@ -594,8 +609,8 @@
       function drawChart(elevations, totalDist, hUnit, dUnit) {
         let hA_AGL = parseFloat(document.getElementById('hA').value) || 0, hB_AGL = parseFloat(document.getElementById('hB').value) || 0;
         let losMode = document.getElementById('losMode').value;
-        let groundA_u = hUnit === 'ft' ? (groundElevA * 3.28084) : groundElevA, groundB_u = hUnit === 'ft' ? (groundElevB * 3.28084) : groundElevB;
-        let absA = groundA_u + hA_AGL, absB = groundB_u + hB_AGL;
+        let absA = getAbsA(hUnit), absB = getAbsB(hUnit);
+        const bIsMSL = document.getElementById('hBRef').value === 'MSL';
         let Re = 6371000; if (losMode === 'radar') Re = 6371000 * (4/3);
 
         let terrainData = [], losData = [];
@@ -620,7 +635,7 @@
         let probeData = [];
         if (chartClickedIndex !== null && chartClickedIndex < terrainData.length) {
             let x_val = terrainData[chartClickedIndex].x;
-            let target_y = terrainData[chartClickedIndex].y + hB_AGL;
+            let target_y = bIsMSL ? (hB_AGL + (terrainData[chartClickedIndex].y - (hUnit === 'm' ? elevations[chartClickedIndex] : elevations[chartClickedIndex] * 3.28084))) : (terrainData[chartClickedIndex].y + hB_AGL);
             probeData = [
                 { x: 0, y: losData[0].y },
                 { x: x_val, y: target_y }
@@ -645,7 +660,7 @@
               if (activeElements && activeElements.length > 0) {
                 chartClickedIndex = activeElements[0].index;
                 let x_val = terrainData[chartClickedIndex].x;
-                let target_y = terrainData[chartClickedIndex].y + hB_AGL;
+                let target_y = bIsMSL ? (hB_AGL + (terrainData[chartClickedIndex].y - (hUnit === 'm' ? elevations[chartClickedIndex] : elevations[chartClickedIndex] * 3.28084))) : (terrainData[chartClickedIndex].y + hB_AGL);
 
                 chartInstance.data.datasets[2].data = [
                     { x: 0, y: losData[0].y },
@@ -659,7 +674,7 @@
                   clickMarker = L.circleMarker([coord.lat, coord.lng], {
                     radius: 7, color: '#fff', weight: 2, fillColor: '#9c27b0', fillOpacity: 1, zIndexOffset: 1000
                   }).addTo(mapLayers);
-                  clickMarker.bindTooltip(`探測點: ${target_y.toFixed(1)}${hUnit} (含目標高)`, {
+                  clickMarker.bindTooltip(`探測點: ${target_y.toFixed(1)}${hUnit} (含B點天線高)`, {
                     permanent: true, direction: 'top', className: 'elev-tooltip'
                   }).openTooltip();
                 }
