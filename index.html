@@ -111,7 +111,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <button type="button" id="refetchBtn">重新取得地形高</button>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v12（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v13（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -358,9 +358,9 @@
           set(`lngDD_${type}`, latlng.lng.toFixed(5));
         } else if (fmt === 'DDM') {
           set(`latD_${type}`, la.sign * la.d);
-          set(`latM_${type}`, la.mFull.toFixed(3));
+          set(`latM_${type}`, la.mFull.toFixed(2));
           set(`lngD_${type}`, lo.sign * lo.d);
-          set(`lngM_${type}`, lo.mFull.toFixed(3));
+          set(`lngM_${type}`, lo.mFull.toFixed(2));
         } else {
           set(`latD_${type}`, la.sign * la.d);
           set(`latM_${type}`, la.m);
