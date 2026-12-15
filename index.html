@@ -111,7 +111,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <button type="button" id="refetchBtn">重新取得地形高</button>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v11（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v12（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -295,13 +295,15 @@
           latA = lat('A'); lngA = lng('A'); latB = lat('B'); lngB = lng('B');
         }
         document.getElementById('coordInputsA').innerHTML =
-          `<div class="coord-head"><span style="color:#1976d2;">A點座標</span><button id="addABtn" class="coord-btn" style="background:#2196f3;">標記A點</button></div>` +
+          `<div class="coord-head"><span style="color:#1976d2;">A點座標</span><button id="addABtn" class="coord-btn" style="background:#2196f3;">標記A點</button><button id="clearABtn" class="coord-btn" style="background:#90a4ae;">清除A點</button></div>` +
           `<div class="coord-row">${latA}</div><div class="coord-row">${lngA}</div>`;
         document.getElementById('coordInputsB').innerHTML =
-          `<div class="coord-head"><span style="color:#f57c00;">B點座標</span><button id="addBBtn" class="coord-btn" style="background:#ff9800;">標記B點</button></div>` +
+          `<div class="coord-head"><span style="color:#f57c00;">B點座標</span><button id="addBBtn" class="coord-btn" style="background:#ff9800;">標記B點</button><button id="clearBBtn" class="coord-btn" style="background:#90a4ae;">清除B點</button></div>` +
           `<div class="coord-row">${latB}</div><div class="coord-row">${lngB}</div>`;
         document.getElementById('addABtn').addEventListener('click', () => { if (points.length > 0) alert('A點已存在'); else handleManual('A'); });
         document.getElementById('addBBtn').addEventListener('click', () => { if (points.length === 0) alert('請先標記A點'); else if (points.length >= 2) alert('B點已存在'); else handleManual('B'); });
+        document.getElementById('clearABtn').addEventListener('click', () => clearPoint('A'));
+        document.getElementById('clearBBtn').addEventListener('click', () => clearPoint('B'));
         if (typeof points !== 'undefined') {
           if (points[0]) fillCoordInputs('A', points[0]);
           if (points[1]) fillCoordInputs('B', points[1]);
@@ -366,6 +368,63 @@
           set(`lngD_${type}`, lo.sign * lo.d);
           set(`lngM_${type}`, lo.m);
           set(`lngS_${type}`, lo.sec.toFixed(1));
+        }
+      }
+
+      function clearCoordInputs(type) {
+        document.querySelectorAll(`#coordInputs${type} input`).forEach(el => { el.value = ''; });
+      }
+
+      function hideChart() {
+        if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+        document.getElementById('chart-wrapper').classList.remove('show');
+        document.getElementById('refetchBtn').classList.remove('show');
+        if (profileLine) { mapLayers.removeLayer(profileLine); profileLine = null; }
+        if (syncMarker) { mapLayers.removeLayer(syncMarker); syncMarker = null; }
+        if (clickMarker) { mapLayers.removeLayer(clickMarker); clickMarker = null; }
+        chartTerrainData = []; chartTerrainHeights = []; currentProfileCoords = []; chartClickedIndex = null;
+      }
+
+      function clearPoint(type) {
+        stopAnalysis(false);
+        pointSeq++;
+        isFetchingPoint = false;
+        if (type === 'B') {
+          if (points.length < 2) { clearCoordInputs('B'); setStatus('B點尚未標記', '#d32f2f'); return; }
+          if (markerB) { mapLayers.removeLayer(markerB); markerB = null; }
+          points.pop();
+          groundElevB = 0;
+          clearCoordInputs('B');
+          hideChart();
+          if (analysisMode === 'profile') analysisMode = cachedElevations ? 'circle' : null;
+          updateGroundInfo();
+          setStatus('已清除B點，可重新點選B點', '#1565c0');
+          return;
+        }
+        // 清除A點
+        if (points.length === 0) { clearCoordInputs('A'); setStatus('A點尚未標記', '#d32f2f'); return; }
+        if (markerA) { mapLayers.removeLayer(markerA); markerA = null; }
+        hideChart();
+        cachedElevations = null; currentRays = null; analysisMode = null; circleRadiusM = 0;
+        clearAnalysisLayers();
+        if (points.length >= 2) {
+          // B點遞補為A點
+          points = [points[1]];
+          markerA = markerB; markerB = null;
+          groundElevA = groundElevB; groundElevB = 0;
+          const hUnit = document.getElementById('hUnit').value;
+          const valA = hUnit === 'm' ? groundElevA.toFixed(1) : (groundElevA * 3.28084).toFixed(1);
+          if (markerA) markerA.setTooltipContent(`A點地形高: ${valA} ${hUnit} MSL`);
+          fillCoordInputs('A', points[0]);
+          clearCoordInputs('B');
+          updateGroundInfo();
+          setStatus('已清除A點，原B點遞補為A點，可重新點選B點', '#1565c0');
+        } else {
+          points = [];
+          groundElevA = 0;
+          clearCoordInputs('A');
+          updateGroundInfo();
+          setStatus('已清除A點，請在地圖上點擊(或輸入座標)設定起點A...', '#d32f2f');
         }
       }
 
