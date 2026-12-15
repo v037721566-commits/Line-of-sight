@@ -47,6 +47,10 @@
     #chart-wrapper.show { display: block; }
     .antenna-row { margin: 6px 0 10px; }
     .ground-info { color: #2e7d32; }
+    .ground-row { margin: 0 0 10px; font-size: 17px; }
+    .coord-head { display: flex; align-items: center; margin-top: 4px; }
+    #refetchBtn { display: none; background: #1976d2; margin-top: 10px; }
+    #refetchBtn.show { display: block; }
     #elevationChart { touch-action: none; }
     .elev-tooltip { background-color: rgba(255, 255, 255, 0.92); border: 2px solid #4caf50; color: #333; font-weight: bold; font-size: 15px; padding: 5px 9px; }
     #coordPanel, #circlePanel { background: #e8f5e9; padding: 11px; border-radius: 8px; margin-bottom: 12px; font-size: 17px; font-weight: bold; }
@@ -91,20 +95,22 @@
     </div>
 
     <div id="coordPanel">
-      <div>A、B點座標</div>
       <div id="coordInputsA"></div>
       <div class="input-row antenna-row">
-        <div class="input-group"><span>天線高</span>: <input type="number" id="hA" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hARef" class="ref-select" aria-label="A點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select> <span id="groundAInfo" class="ground-info">地形高：—</span></div>
+        <div class="input-group"><span>天線高</span>: <input type="number" id="hA" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hARef" class="ref-select" aria-label="A點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select></div>
       </div>
+      <div class="ground-row"><span id="groundAInfo" class="ground-info">地形高：—</span></div>
       <hr class="ab-divider">
       <div id="coordInputsB"></div>
       <div class="input-row antenna-row">
-        <div class="input-group"><span>天線高</span>: <input type="number" id="hB" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hBRef" class="ref-select" aria-label="B點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select> <span id="groundBInfo" class="ground-info">地形高：—</span></div>
+        <div class="input-group"><span>天線高</span>: <input type="number" id="hB" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hBRef" class="ref-select" aria-label="B點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select></div>
       </div>
+      <div class="ground-row"><span id="groundBInfo" class="ground-info">地形高：—</span></div>
       <button type="button" id="startBtn">開始分析</button>
     </div>
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
+    <button type="button" id="refetchBtn">重新取得地形高</button>
     </div>
   </div>
   </div>
@@ -143,6 +149,9 @@
         circleBtn.innerText = on ? '停止分析' : '分析圓形範圍可視區';
         startBtn.classList.toggle('analyzing', on);
         circleBtn.classList.toggle('analyzing', on);
+        const refetchBtn = document.getElementById('refetchBtn');
+        refetchBtn.innerText = on ? '停止分析' : '重新取得地形高';
+        refetchBtn.classList.toggle('analyzing', on);
       }
 
       function stopAnalysis(showStatus = true) {
@@ -243,6 +252,13 @@
         if (isAnalyzing) stopAnalysis();
         else startSectorAnalysis();
       });
+      document.getElementById('refetchBtn').addEventListener('click', () => {
+        if (isAnalyzing) { stopAnalysis(); return; }
+        if (points.length < 2) { setStatus('請先標記A、B點', '#d32f2f'); return; }
+        setStatus('正在重新上網取得地形高資料...', '#d32f2f');
+        if (analysisMode === 'profile') calculateProfileData();
+        else calculateTacticalData();
+      });
       document.getElementById('settingsBtn').addEventListener('click', () => {
         const panel = document.getElementById('settingsPanel');
         const btn = document.getElementById('settingsBtn');
@@ -254,21 +270,26 @@
 
       function updateCoordInputs() {
         const fmt = document.getElementById('coordFormat').value;
-        
-        let htmlA = '', htmlB = '';
-
+        let latA = '', lngA = '', latB = '', lngB = '';
         if (fmt === 'DD') {
-          let tpl = (id) => `緯: <input type="number" id="latDD_${id}" step="0.0001" style="width:96px;" placeholder="23.5"> 經: <input type="number" id="lngDD_${id}" step="0.0001" style="width:96px;" placeholder="121.0">`;
-          htmlA = tpl('A'); htmlB = tpl('B');
+          const lat = id => `緯: <input type="number" id="latDD_${id}" step="0.0001" style="width:110px;" placeholder="23.5">`;
+          const lng = id => `經: <input type="number" id="lngDD_${id}" step="0.0001" style="width:110px;" placeholder="121.0">`;
+          latA = lat('A'); lngA = lng('A'); latB = lat('B'); lngB = lng('B');
         } else if (fmt === 'DDM') {
-          let tpl = (id) => `緯: <input type="number" id="latD_${id}" style="width:52px;">°<input type="number" id="latM_${id}" step="0.01" style="width:68px;">' 經: <input type="number" id="lngD_${id}" style="width:52px;">°<input type="number" id="lngM_${id}" step="0.01" style="width:68px;">'`;
-          htmlA = tpl('A'); htmlB = tpl('B');
+          const lat = id => `緯: <input type="number" id="latD_${id}" style="width:52px;">°<input type="number" id="latM_${id}" step="0.01" style="width:76px;">'`;
+          const lng = id => `經: <input type="number" id="lngD_${id}" style="width:52px;">°<input type="number" id="lngM_${id}" step="0.01" style="width:76px;">'`;
+          latA = lat('A'); lngA = lng('A'); latB = lat('B'); lngB = lng('B');
         } else {
-          let tpl = (id) => `緯: <input type="number" id="latD_${id}" style="width:52px;">°<input type="number" id="latM_${id}" style="width:48px;">'<input type="number" id="latS_${id}" step="0.1" style="width:58px;">" 經: <input type="number" id="lngD_${id}" style="width:52px;">°<input type="number" id="lngM_${id}" style="width:48px;">'<input type="number" id="lngS_${id}" step="0.1" style="width:58px;">"`;
-          htmlA = tpl('A'); htmlB = tpl('B');
+          const lat = id => `緯: <input type="number" id="latD_${id}" style="width:52px;">°<input type="number" id="latM_${id}" style="width:52px;">'<input type="number" id="latS_${id}" step="0.1" style="width:64px;">"`;
+          const lng = id => `經: <input type="number" id="lngD_${id}" style="width:52px;">°<input type="number" id="lngM_${id}" style="width:52px;">'<input type="number" id="lngS_${id}" step="0.1" style="width:64px;">"`;
+          latA = lat('A'); lngA = lng('A'); latB = lat('B'); lngB = lng('B');
         }
-        document.getElementById('coordInputsA').innerHTML = `<div class="coord-row"><span style="color:#1976d2;">A點</span> ${htmlA} <button id="addABtn" class="coord-btn" style="background:#2196f3;">標記A點</button></div>`;
-        document.getElementById('coordInputsB').innerHTML = `<div class="coord-row"><span style="color:#f57c00;">B點</span> ${htmlB} <button id="addBBtn" class="coord-btn" style="background:#ff9800;">標記B點</button></div>`;
+        document.getElementById('coordInputsA').innerHTML =
+          `<div class="coord-head"><span style="color:#1976d2;">A點座標</span><button id="addABtn" class="coord-btn" style="background:#2196f3;">標記A點</button></div>` +
+          `<div class="coord-row">${latA}</div><div class="coord-row">${lngA}</div>`;
+        document.getElementById('coordInputsB').innerHTML =
+          `<div class="coord-head"><span style="color:#f57c00;">B點座標</span><button id="addBBtn" class="coord-btn" style="background:#ff9800;">標記B點</button></div>` +
+          `<div class="coord-row">${latB}</div><div class="coord-row">${lngB}</div>`;
         document.getElementById('addABtn').addEventListener('click', () => { if (points.length > 0) alert('A點已存在'); else handleManual('A'); });
         document.getElementById('addBBtn').addEventListener('click', () => { if (points.length === 0) alert('請先標記A點'); else if (points.length >= 2) alert('B點已存在'); else handleManual('B'); });
       }
@@ -360,6 +381,7 @@
         markerA = null; markerB = null; groundElevA = 0; groundElevB = 0; mapLayers.clearLayers();
         if(chartInstance) { chartInstance.destroy(); chartInstance = null; }
         document.getElementById('chart-wrapper').classList.remove('show');
+        document.getElementById('refetchBtn').classList.remove('show');
         profileLine = null;
         chartTerrainData = []; chartTerrainHeights = [];
         updateGroundInfo();
@@ -493,6 +515,7 @@
         L.circle(points[0], { radius: circleRadiusM, color: '#1976d2', weight: 2, dashArray: '6, 6', fill: false, interactive: false }).addTo(mapLayers);
         const stats = drawShadows(currentRays, cachedElevations.map(e => e || 0), circleRayCount, circleStepCount, hUnit, searchH, true, document.getElementById('searchHRef').value === 'MSL');
         document.getElementById('chart-wrapper').classList.remove('show');
+        document.getElementById('refetchBtn').classList.remove('show');
         const radiusText = dUnit === 'km' ? (circleRadiusM / 1000).toFixed(2) : (circleRadiusM / 1852).toFixed(2);
         setStatus(`圓形分析完成：半徑 ${radiusText} ${dUnit}，搜索高度 ${searchH} ${hUnit} ${document.getElementById('searchHRef').value}，可視比例約 ${stats.visiblePercent.toFixed(0)}%，點選B點可看AB地形分析圖`, '#1565c0');
       }
@@ -520,14 +543,14 @@
           if (ds.label === '圖表點擊探測') ds.data = [{ x: 0, y: chartInstance.data.datasets[1].data[0].y }, { x: pt.x, y: pt.y }];
         });
         chartInstance.update('none');
-        setStatus(`探測點：距A點 ${pt.x.toFixed(2)} ${dUnit}，地形高 ${height.toFixed(1)} ${hUnit} MSL`, '#6a1b9a');
+        setStatus(`探測點：距A點水平距離 ${pt.x.toFixed(2)} ${dUnit}，地形高 ${height.toFixed(1)} ${hUnit} MSL`, '#6a1b9a');
         const coord = currentProfileCoords[index];
         if (coord) {
           if (clickMarker) mapLayers.removeLayer(clickMarker);
           clickMarker = L.circleMarker([coord.lat, coord.lng], {
             radius: 8, color: '#fff', weight: 2, fillColor: '#9c27b0', fillOpacity: 1
           }).addTo(mapLayers);
-          clickMarker.bindTooltip(`探測點：距A ${pt.x.toFixed(2)} ${dUnit}，${height.toFixed(1)} ${hUnit} MSL`, {
+          clickMarker.bindTooltip(`探測點：距A水平距離 ${pt.x.toFixed(2)} ${dUnit}，${height.toFixed(1)} ${hUnit} MSL`, {
             permanent: true, direction: 'top', className: 'elev-tooltip'
           }).openTooltip();
         }
@@ -606,6 +629,7 @@
         const totalX = Number(toD(currentTotalDist).toFixed(3));
         const cBearing = magneticBearing(profileTrueBearing, points[0].lat, points[0].lng);
         document.getElementById('chart-wrapper').classList.add('show');
+        document.getElementById('refetchBtn').classList.add('show');
         if (chartInstance) chartInstance.destroy();
         chartInstance = new Chart(document.getElementById('elevationChart').getContext('2d'), {
           type: 'line',
@@ -790,6 +814,7 @@
         }
 
         document.getElementById('chart-wrapper').classList.add('show');
+        document.getElementById('refetchBtn').classList.add('show');
         chartTerrainData = terrainData;
         chartTerrainHeights = elevations.map(e => Number((hUnit === 'm' ? (e || 0) : (e || 0) * 3.28084).toFixed(1)));
         if(chartInstance) chartInstance.destroy();
