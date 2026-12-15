@@ -135,7 +135,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <button type="button" id="refetchBtn">重新取得地形高</button>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v15（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v16（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -879,16 +879,6 @@
         });
         chartInstance.update('none');
         setStatus(`探測點：距A點水平距離 ${pt.x.toFixed(2)} ${dUnit}，地形高 ${height.toFixed(1)} ${hUnit} MSL`, '#6a1b9a');
-        const coord = currentProfileCoords[index];
-        if (coord) {
-          if (clickMarker) mapLayers.removeLayer(clickMarker);
-          clickMarker = L.circleMarker([coord.lat, coord.lng], {
-            radius: 8, color: '#fff', weight: 2, fillColor: '#9c27b0', fillOpacity: 1
-          }).addTo(mapLayers);
-          clickMarker.bindTooltip(`探測點：距A水平距離 ${pt.x.toFixed(2)} ${dUnit}，${height.toFixed(1)} ${hUnit} MSL`, {
-            permanent: true, direction: 'top', className: 'elev-tooltip'
-          }).openTooltip();
-        }
       }
 
       (function setupChartProbe() {
