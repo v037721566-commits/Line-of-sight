@@ -24,7 +24,6 @@
     #info { font-size: 17px; line-height: 1.35; text-align: center; color: #d32f2f; font-weight: bold; overflow-wrap: anywhere; }
     #panel { flex: 0 0 auto; width: 100%; height: 48dvh; min-height: 190px; max-height: calc(100dvh - 205px); background: #fff; z-index: 1000; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 -2px 10px rgba(0,0,0,0.12); }
     #panelHandle { flex: 0 0 auto; min-height: 46px; padding: 6px 12px; background: #e8f5e9; border-bottom: 1px solid #c8e6c9; display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: bold; touch-action: none; user-select: none; -webkit-user-select: none; cursor: ns-resize; }
-    #panelHandle .grip { width: 52px; height: 6px; border-radius: 3px; background: #81c784; margin: 0 auto; flex: 0 0 auto; }
     #panelHandle .handle-label { flex: 1 1 auto; text-align: center; }
     #panelToggle, #settingsBtn { width: auto; margin: 0; padding: 7px 12px; font-size: 15px; flex: 0 0 auto; }
     #settingsBtn { background: #607d8b; }
@@ -42,7 +41,9 @@
     #circleBtn { background: #1976d2; }
     #startBtn { background: #2e7d32; }
     button.analyzing { background: #d32f2f !important; }
-    #chart-wrapper { position: relative; height: 210px; width: 100%; margin-top: 8px; }
+    #chart-wrapper { position: relative; height: 230px; width: 100%; margin-top: 8px; display: none; }
+    #chart-wrapper.show { display: block; }
+    .antenna-row { margin: 6px 0 10px; }
     .elev-tooltip { background-color: rgba(255, 255, 255, 0.92); border: 2px solid #4caf50; color: #333; font-weight: bold; font-size: 15px; padding: 5px 9px; }
     #coordPanel, #circlePanel { background: #e8f5e9; padding: 11px; border-radius: 8px; margin-bottom: 12px; font-size: 17px; font-weight: bold; }
     #circlePanel { background: #e3f2fd; }
@@ -64,7 +65,7 @@
   <div id="map"></div>
   <div id="statusBar"><div id="info">請在地圖上點擊(或輸入座標)設定起點A...</div></div>
   <div id="panel">
-    <div id="panelHandle" aria-label="上下拖曳調整輸入區大小"><span class="grip"></span><span class="handle-label">輸入區（上下拖曳）</span><button type="button" id="settingsBtn" aria-expanded="false">設定</button><button type="button" id="panelToggle">放大</button></div>
+    <div id="panelHandle" aria-label="上下拖曳調整輸入區大小"><span class="handle-label">輸入區</span><button type="button" id="settingsBtn" aria-expanded="false">設定</button><button type="button" id="panelToggle">放大</button></div>
     <div id="panelContent">
     <div id="settingsPanel">
       <div class="input-row" style="margin-bottom:0;">
@@ -87,10 +88,13 @@
 
     <div id="coordPanel">
       <div>A、B點座標</div>
-      <div id="coordInputs"></div>
-      <div class="input-row" style="margin-top:12px;">
-        <div class="input-group"><span>A點天線高</span>: <input type="number" id="hA" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hARef" class="ref-select" aria-label="A點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select></div>
-        <div class="input-group"><span>B點天線高</span>: <input type="number" id="hB" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hBRef" class="ref-select" aria-label="B點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select></div>
+      <div id="coordInputsA"></div>
+      <div class="input-row antenna-row">
+        <div class="input-group"><span>天線高</span>: <input type="number" id="hA" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hARef" class="ref-select" aria-label="A點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select></div>
+      </div>
+      <div id="coordInputsB"></div>
+      <div class="input-row antenna-row">
+        <div class="input-group"><span>天線高</span>: <input type="number" id="hB" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hBRef" class="ref-select" aria-label="B點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select></div>
       </div>
       <button type="button" id="startBtn">開始分析</button>
     </div>
@@ -124,6 +128,7 @@
       let analysisMode = null; // 'sector' | 'circle'
       let circleRadiusM = 0, circleRayCount = 72, circleStepCount = 30;
       let isAnalyzing = false, analysisSeq = 0, pointSeq = 0;
+      let profileLine = null, profileTrueBearing = 0;
 
       function setAnalyzing(on) {
         isAnalyzing = on;
@@ -139,8 +144,13 @@
         if (!isAnalyzing) return false;
         analysisSeq++; // 讓進行中的地形請求失效
         setAnalyzing(false);
-        cachedElevations = null;
-        clearAnalysisLayers();
+        if (analysisMode === 'profile') {
+          if (profileLine) { mapLayers.removeLayer(profileLine); profileLine = null; }
+          analysisMode = 'circle';
+        } else {
+          cachedElevations = null;
+          clearAnalysisLayers();
+        }
         if (showStatus) setStatus('已停止分析', '#d32f2f');
         return true;
       }
@@ -208,6 +218,7 @@
           syncUnitLabels();
           if (!cachedElevations) return;
           if (analysisMode === 'circle') redrawCircle();
+          else if (analysisMode === 'profile') drawProfileChart(cachedElevations);
           else redrawAll();
         });
       });
@@ -230,7 +241,7 @@
 
       function updateCoordInputs() {
         const fmt = document.getElementById('coordFormat').value;
-        const container = document.getElementById('coordInputs');
+        
         let htmlA = '', htmlB = '';
 
         if (fmt === 'DD') {
@@ -243,8 +254,8 @@
           let tpl = (id) => `緯: <input type="number" id="latD_${id}" style="width:52px;">°<input type="number" id="latM_${id}" style="width:48px;">'<input type="number" id="latS_${id}" step="0.1" style="width:58px;">" 經: <input type="number" id="lngD_${id}" style="width:52px;">°<input type="number" id="lngM_${id}" style="width:48px;">'<input type="number" id="lngS_${id}" step="0.1" style="width:58px;">"`;
           htmlA = tpl('A'); htmlB = tpl('B');
         }
-        container.innerHTML = `<div class="coord-row"><span style="color:#1976d2;">A點</span> ${htmlA} <button id="addABtn" class="coord-btn" style="background:#2196f3;">標記A點</button></div>
-                               <div class="coord-row"><span style="color:#f57c00;">B點</span> ${htmlB} <button id="addBBtn" class="coord-btn" style="background:#ff9800;">標記B點</button></div>`;
+        document.getElementById('coordInputsA').innerHTML = `<div class="coord-row"><span style="color:#1976d2;">A點</span> ${htmlA} <button id="addABtn" class="coord-btn" style="background:#2196f3;">標記A點</button></div>`;
+        document.getElementById('coordInputsB').innerHTML = `<div class="coord-row"><span style="color:#f57c00;">B點</span> ${htmlB} <button id="addBBtn" class="coord-btn" style="background:#ff9800;">標記B點</button></div>`;
         document.getElementById('addABtn').addEventListener('click', () => { if (points.length > 0) alert('A點已存在'); else handleManual('A'); });
         document.getElementById('addBBtn').addEventListener('click', () => { if (points.length === 0) alert('請先標記A點'); else if (points.length >= 2) alert('B點已存在'); else handleManual('B'); });
       }
@@ -296,7 +307,10 @@
             isFetchingPoint = false;
             if (afterApply) { afterApply(); return; }
             if (points.length === 1) setStatus('已標記起點A，可標記B點後按「開始分析」，或做圓形分析', '#1565c0');
-            else if (points.length === 2) setStatus('已標記A、B點，請按「開始分析」', '#1565c0');
+            else if (points.length === 2) {
+              if (analysisMode === 'circle' && cachedElevations) calculateProfileData();
+              else setStatus('已標記A、B點，請按「開始分析」', '#1565c0');
+            }
         }
 
         fetch(`https://api.open-meteo.com/v1/elevation?latitude=${latlng.lat.toFixed(5)}&longitude=${latlng.lng.toFixed(5)}`)
@@ -326,7 +340,9 @@
         syncMarker = null; clickMarker = null;
         markerA = null; markerB = null; groundElevA = 0; groundElevB = 0; mapLayers.clearLayers();
         if(chartInstance) { chartInstance.destroy(); chartInstance = null; }
-        document.querySelectorAll('#coordInputs input').forEach(el => { el.value = ''; });
+        document.getElementById('chart-wrapper').classList.remove('show');
+        profileLine = null;
+        document.querySelectorAll('#coordInputsA input, #coordInputsB input').forEach(el => { el.value = ''; });
         document.getElementById('radiusVal').value = '';
         document.getElementById('searchH').value = '';
         setStatus('已停止並清除，請在地圖上點擊(或輸入座標)設定起點A...', '#d32f2f');
@@ -455,26 +471,75 @@
         clearAnalysisLayers();
         L.circle(points[0], { radius: circleRadiusM, color: '#1976d2', weight: 2, dashArray: '6, 6', fill: false, interactive: false }).addTo(mapLayers);
         const stats = drawShadows(currentRays, cachedElevations.map(e => e || 0), circleRayCount, circleStepCount, hUnit, searchH, true, document.getElementById('searchHRef').value === 'MSL');
-        drawCircleChart(stats.maxVisibleByRay, dUnit);
+        document.getElementById('chart-wrapper').classList.remove('show');
         const radiusText = dUnit === 'km' ? (circleRadiusM / 1000).toFixed(2) : (circleRadiusM / 1852).toFixed(2);
-        setStatus(`圓形分析完成：半徑 ${radiusText} ${dUnit}，搜索高度 ${searchH} ${hUnit} ${document.getElementById('searchHRef').value}，可視比例約 ${stats.visiblePercent.toFixed(0)}%`, '#1565c0');
+        setStatus(`圓形分析完成：半徑 ${radiusText} ${dUnit}，搜索高度 ${searchH} ${hUnit} ${document.getElementById('searchHRef').value}，可視比例約 ${stats.visiblePercent.toFixed(0)}%，點選B點可看AB地形分析圖`, '#1565c0');
       }
 
-      function drawCircleChart(maxVisibleByRay, dUnit) {
-        if (chartInstance) chartInstance.destroy();
-        const data = maxVisibleByRay.map((dist, i) => ({
-          x: i * (360 / circleRayCount),
-          y: Number((dUnit === 'km' ? dist / 1000 : dist / 1852).toFixed(2))
+
+
+      // C 方位：B 相對 A 的磁北方位。台灣地區磁偏角約 4.9°W（近似值），磁方位 = 真方位 + 4.9°
+      function magneticBearing(trueBearing, lat, lng) {
+        const inTaiwan = lat >= 20 && lat <= 27 && lng >= 118 && lng <= 123;
+        const declination = inTaiwan ? -4.9 : 0;
+        return (trueBearing - declination + 360) % 360;
+      }
+
+      function calculateProfileData() {
+        const p1 = points[0], p2 = points[1];
+        analysisMode = 'profile';
+        currentTotalDist = map.distance(p1, p2);
+        profileTrueBearing = getBearing(p1.lat, p1.lng, p2.lat, p2.lng);
+        if (profileLine) mapLayers.removeLayer(profileLine);
+        profileLine = L.polyline([p1, p2], { color: '#d32f2f', weight: 3 }).addTo(mapLayers);
+        let requestPoints = [];
+        currentProfileCoords = [];
+        for (let i = 0; i <= 50; i++) {
+          const pt = getDestination(p1.lat, p1.lng, currentTotalDist * (i / 50), profileTrueBearing);
+          requestPoints.push(pt);
+          currentProfileCoords.push(pt);
+        }
+        setStatus('正在讀取AB連線地形...', '#d32f2f');
+        fetchElevations(requestPoints, elevs => {
+          cachedElevations = elevs;
+          drawProfileChart(elevs);
+          const dUnit = document.getElementById('dUnit').value;
+          const distText = dUnit === 'km' ? (currentTotalDist / 1000).toFixed(2) : (currentTotalDist / 1852).toFixed(2);
+          const cBearing = magneticBearing(profileTrueBearing, p1.lat, p1.lng);
+          setStatus(`AB分析圖完成：C方位 ${cBearing.toFixed(0)}°（磁北），距離 ${distText} ${dUnit}`, '#1565c0');
+          document.getElementById('panelContent').scrollTop = document.getElementById('panelContent').scrollHeight;
+        });
+      }
+
+      function drawProfileChart(elevations) {
+        if (!elevations || points.length < 2) return;
+        const hUnit = document.getElementById('hUnit').value;
+        const dUnit = document.getElementById('dUnit').value;
+        const toH = m => hUnit === 'm' ? m : m * 3.28084;
+        const toD = m => dUnit === 'km' ? m / 1000 : m / 1852;
+        const terrainData = elevations.map((e, i) => ({
+          x: Number(toD(currentTotalDist * i / 50).toFixed(3)),
+          y: Number(toH(e || 0).toFixed(1))
         }));
+        const absA = getAbsA(hUnit), absB = getAbsB(hUnit);
+        const totalX = Number(toD(currentTotalDist).toFixed(3));
+        const cBearing = magneticBearing(profileTrueBearing, points[0].lat, points[0].lng);
+        document.getElementById('chart-wrapper').classList.add('show');
+        if (chartInstance) chartInstance.destroy();
         chartInstance = new Chart(document.getElementById('elevationChart').getContext('2d'), {
           type: 'line',
-          data: { datasets: [{ label: '各方位最遠可視距離', data: data, borderColor: '#1976d2', backgroundColor: 'rgba(25,118,210,0.18)', fill: true, pointRadius: 0, borderWidth: 2, tension: 0.15 }] },
+          data: { datasets: [
+            { label: '地形高', data: terrainData, borderColor: '#2ca02c', backgroundColor: 'rgba(44,160,44,0.2)', fill: true, pointRadius: 0, borderWidth: 2, tension: 0.1 },
+            { label: 'A-B連線', data: [{x:0,y:Number(absA.toFixed(1))},{x:totalX,y:Number(absB.toFixed(1))}], borderColor: '#d32f2f', borderDash: [5,5], fill: false, pointRadius: 0, borderWidth: 2 },
+            { label: 'A點', data: [{x:0,y:Number(absA.toFixed(1))}], borderColor: '#1976d2', backgroundColor: '#1976d2', pointRadius: 7, pointStyle: 'circle', showLine: false },
+            { label: 'B點', data: [{x:totalX,y:Number(absB.toFixed(1))}], borderColor: '#f57c00', backgroundColor: '#f57c00', pointRadius: 7, pointStyle: 'circle', showLine: false }
+          ]},
           options: {
             responsive: true, maintainAspectRatio: false,
             plugins: { legend: { position: 'top', labels: { font: { size: 14 } } } },
             scales: {
-              x: { type: 'linear', min: 0, max: 360, title: { display: true, text: '方位角 (°，0=北)', font: { size: 14 } }, ticks: { font: { size: 13 } } },
-              y: { min: 0, title: { display: true, text: dUnit === 'km' ? '距離 (km)' : '距離 (nm)', font: { size: 14 } }, ticks: { font: { size: 13 } } }
+              y: { title: { display: true, text: `高度 (${hUnit} MSL)`, font: { size: 14 } }, ticks: { font: { size: 13 } } },
+              x: { type: 'linear', min: 0, title: { display: true, text: `C方位距離 (${dUnit})，C=${cBearing.toFixed(0)}°（磁北）`, font: { size: 14 } }, ticks: { font: { size: 13 } } }
             }
           }
         });
@@ -624,7 +689,7 @@
           let losElev_u = absA + (absB - absA) * (x_metric / totalDist);
 
           let y_terrain = hUnit === 'm' ? realElev_metric : (realElev_metric * 3.28084);
-          let y_los = hUnit === 'm' ? losElev_u : (losElev_u * 3.28084);
+          let y_los = losElev_u;
 
           terrainData.push({x: x_val, y: Number(y_terrain.toFixed(1))});
           losData.push({x: x_val, y: Number(y_los.toFixed(1))}); 
@@ -642,7 +707,10 @@
             ];
         }
 
+        document.getElementById('chart-wrapper').classList.add('show');
         if(chartInstance) chartInstance.destroy();
+        const cBearing = points.length >= 2 ? magneticBearing(getBearing(points[0].lat, points[0].lng, points[1].lat, points[1].lng), points[0].lat, points[0].lng) : 0;
+        const totalX = terrainData.length ? terrainData[terrainData.length - 1].x : 0;
         let labelText = losMode === 'visual' ? '地形+地球曲率' : (losMode === 'radar' ? '地形+曲率+雷達折射' : '原始地形');
         let losLabelText = isBlocked ? '直視線(LOS) - 中途遮蔽' : '直視線(LOS) - 抵達目標';
 
@@ -651,10 +719,12 @@
           data: { datasets: [
               { label: labelText, data: terrainData, borderColor: '#2ca02c', backgroundColor: 'rgba(44, 160, 44, 0.2)', fill: true, pointRadius: 0, borderWidth: 2, tension: 0.1 },
               { label: losLabelText, data: losData, borderColor: '#d32f2f', borderDash: [5, 5], fill: false, pointRadius: 0, borderWidth: 2 },
-              { label: '圖表點擊探測', data: probeData, borderColor: '#9c27b0', borderDash: [6, 6], fill: false, pointRadius: [0, 6], pointBackgroundColor: '#9c27b0', borderWidth: 2 }
+              { label: '圖表點擊探測', data: probeData, borderColor: '#9c27b0', borderDash: [6, 6], fill: false, pointRadius: [0, 6], pointBackgroundColor: '#9c27b0', borderWidth: 2 },
+              { label: 'A點', data: [{x:0, y:Number(absA.toFixed(1))}], borderColor: '#1976d2', backgroundColor: '#1976d2', pointRadius: 7, showLine: false },
+              { label: 'B點', data: [{x:totalX, y:Number(absB.toFixed(1))}], borderColor: '#f57c00', backgroundColor: '#f57c00', pointRadius: 7, showLine: false }
           ]},
-          options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'nearest', axis: 'x', intersect: false }, plugins: { legend: { position: 'top' } },
-            scales: { y: { title: { display: true, text: hUnit === 'm' ? '絕對海拔 (m)' : '絕對海拔 (ft)' } }, x: { type: 'linear', title: { display: true, text: dUnit === 'km' ? '距離 (km)' : '距離 (nm)' } } },
+          options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'nearest', axis: 'x', intersect: false }, plugins: { legend: { position: 'top', labels: { font: { size: 13 } } } },
+            scales: { y: { title: { display: true, text: `高度 (${hUnit} MSL)`, font: { size: 14 } }, ticks: { font: { size: 13 } } }, x: { type: 'linear', title: { display: true, text: `C方位距離 (${dUnit})，C=${cBearing.toFixed(0)}°（磁北）`, font: { size: 14 } }, ticks: { font: { size: 13 } } } },
             
             onClick: (e, activeElements) => {
               if (activeElements && activeElements.length > 0) {
