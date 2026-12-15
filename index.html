@@ -125,7 +125,7 @@
     window.onload = function() {
       const map = L.map('map').setView([23.6, 120.9], 7);
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-        attribution: 'Tiles &copy; Esri'
+        attribution: 'Tiles &copy; Esri | Terrain: AWS Terrain Tiles'
       }).addTo(map);
       setTimeout(function() { map.invalidateSize(); }, 500);
 
@@ -255,6 +255,7 @@
       document.getElementById('refetchBtn').addEventListener('click', () => {
         if (isAnalyzing) { stopAnalysis(); return; }
         if (points.length < 2) { setStatus('請先標記A、B點', '#d32f2f'); return; }
+        terrainTileCache.clear();
         setStatus('正在重新上網取得地形高資料...', '#d32f2f');
         if (analysisMode === 'profile') calculateProfileData();
         else calculateTacticalData();
@@ -353,20 +354,25 @@
             }
         }
 
-        fetch(`https://api.open-meteo.com/v1/elevation?latitude=${latlng.lat.toFixed(5)}&longitude=${latlng.lng.toFixed(5)}`)
-          .then(res => { if (!res.ok) throw new Error('Open-Meteo 受限'); return res.json(); })
-          .then(data => {
-            if (data.error || data.elevation === undefined) throw new Error('資料異常');
-            applyElev(data.elevation[0]);
-          })
+        elevationsFromTiles([latlng], () => myPointSeq !== pointSeq)
+          .then(elevs => applyElev(elevs[0]))
           .catch(err => {
-            fetch(`https://api.opentopodata.org/v1/srtm30m?locations=${latlng.lat.toFixed(5)},${latlng.lng.toFixed(5)}`)
-              .then(res => res.json())
+            if (myPointSeq !== pointSeq) return;
+            fetch(`https://api.open-meteo.com/v1/elevation?latitude=${latlng.lat.toFixed(5)}&longitude=${latlng.lng.toFixed(5)}`)
+              .then(res => { if (!res.ok) throw new Error('Open-Meteo 受限'); return res.json(); })
               .then(data => {
-                if (data && data.results && data.results.length > 0) applyElev(data.results[0].elevation || 0);
-                else applyElev(0);
+                if (data.error || data.elevation === undefined) throw new Error('資料異常');
+                applyElev(data.elevation[0]);
               })
-              .catch(e => { alert('⚠️ 警告：高程 API 皆無法連線，將暫以 0m 計算。'); applyElev(0); });
+              .catch(err2 => {
+                fetch(`https://api.opentopodata.org/v1/srtm30m?locations=${latlng.lat.toFixed(5)},${latlng.lng.toFixed(5)}`)
+                  .then(res => res.json())
+                  .then(data => {
+                    if (data && data.results && data.results.length > 0) applyElev(data.results[0].elevation || 0);
+                    else applyElev(0);
+                  })
+                  .catch(e => { alert('⚠️ 警告：地形高來源皆無法連線，將暫以 0m 計算。'); applyElev(0); });
+              });
           });
       }
 
@@ -404,17 +410,122 @@
         return (Math.atan2(y, x) * 180/Math.PI + 360) % 360;
       }
 
+      // 地形高主來源：AWS Terrain Tiles（Terrarium 圖磚，S3 靜態檔案、無需金鑰、支援 CORS）
+      // 圖磚會被 Service Worker 快取，同一地區之後可離線重用；失敗時改用 Open-Meteo 備援。
+      const terrainTileCache = new Map();
+
+      function tilePixel(lat, lng, z) {
+        const n = Math.pow(2, z);
+        const x = (lng + 180) / 360 * n;
+        const latRad = lat * Math.PI / 180;
+        const y = (1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n;
+        return { tx: Math.floor(x), ty: Math.floor(y), px: (x - Math.floor(x)) * 256, py: (y - Math.floor(y)) * 256 };
+      }
+
+      async function loadTerrainTile(z, tx, ty) {
+        const key = `${z}/${tx}/${ty}`;
+        if (terrainTileCache.has(key)) return terrainTileCache.get(key);
+        const url = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${tx}/${ty}.png`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('Terrain tile ' + res.status);
+        const blob = await res.blob();
+        let bitmap;
+        if (window.createImageBitmap) bitmap = await createImageBitmap(blob);
+        else {
+          bitmap = await new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = reject;
+            img.src = URL.createObjectURL(blob);
+          });
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = 256; canvas.height = 256;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(bitmap, 0, 0);
+        const data = ctx.getImageData(0, 0, 256, 256).data;
+        terrainTileCache.set(key, data);
+        return data;
+      }
+
+      function decodePixel(data, px, py) {
+        px = Math.max(0, Math.min(255, px));
+        py = Math.max(0, Math.min(255, py));
+        const i = (py * 256 + px) * 4;
+        return data[i] * 256 + data[i + 1] + data[i + 2] / 256 - 32768;
+      }
+
+      async function elevationsFromTiles(requestPoints, isCancelled, onProgress) {
+        const lats = requestPoints.map(p => p.lat), lngs = requestPoints.map(p => p.lng);
+        const spanKm = Math.max(
+          (Math.max(...lats) - Math.min(...lats)) * 111,
+          (Math.max(...lngs) - Math.min(...lngs)) * 111 * Math.cos(lats[0] * Math.PI / 180)
+        );
+        let z = spanKm <= 40 ? 13 : spanKm <= 80 ? 12 : spanKm <= 160 ? 11 : 10;
+        let groups = new Map();
+        const buildGroups = () => {
+          groups = new Map();
+          requestPoints.forEach((pt, idx) => {
+            const t = tilePixel(pt.lat, pt.lng, z);
+            const key = `${t.tx}/${t.ty}`;
+            if (!groups.has(key)) groups.set(key, { tx: t.tx, ty: t.ty, items: [] });
+            groups.get(key).items.push({ idx, px: t.px, py: t.py });
+          });
+        };
+        buildGroups();
+        while (groups.size > 64 && z > 8) { z--; buildGroups(); }
+        const tiles = [...groups.values()];
+        const results = new Array(requestPoints.length).fill(0);
+        let done = 0, cursor = 0;
+        async function worker() {
+          while (cursor < tiles.length) {
+            if (isCancelled && isCancelled()) throw new Error('cancelled');
+            const tile = tiles[cursor++];
+            const data = await loadTerrainTile(z, tile.tx, tile.ty);
+            tile.items.forEach(({ idx, px, py }) => {
+              // 雙線性內插，海面以下夾為 0
+              const x0 = Math.floor(px), y0 = Math.floor(py);
+              const fx = px - x0, fy = py - y0;
+              const v = decodePixel(data, x0, y0) * (1 - fx) * (1 - fy)
+                      + decodePixel(data, x0 + 1, y0) * fx * (1 - fy)
+                      + decodePixel(data, x0, y0 + 1) * (1 - fx) * fy
+                      + decodePixel(data, x0 + 1, y0 + 1) * fx * fy;
+              results[idx] = Math.max(0, v);
+            });
+            done++;
+            if (onProgress) onProgress(Math.round(done / tiles.length * 100));
+          }
+        }
+        await Promise.all(Array.from({ length: Math.min(6, tiles.length) }, worker));
+        return results;
+      }
+
       function fetchElevations(requestPoints, onDone) {
         const mySeq = ++analysisSeq;
         setAnalyzing(true);
+        const isCancelled = () => mySeq !== analysisSeq;
+        elevationsFromTiles(requestPoints, isCancelled, pct => {
+          if (!isCancelled()) setStatus(`正在取得地形高（AWS地形圖磚）... ${pct}%`, '#d32f2f');
+        }).then(elevs => {
+          if (isCancelled()) return;
+          setAnalyzing(false);
+          onDone(elevs);
+        }).catch(err => {
+          if (isCancelled()) return;
+          setStatus('地形圖磚取得失敗，改用備援來源...', '#e65100');
+          fetchElevationsFallback(requestPoints, mySeq, onDone);
+        });
+      }
+
+      function fetchElevationsFallback(requestPoints, mySeq, onDone) {
         const chunkSize = 80;
         let allElevs = [];
         let totalChunks = Math.ceil(requestPoints.length / chunkSize);
         function fetchChunk(index, chunkNum, retries = 2) {
-          if (mySeq !== analysisSeq) return; // 已停止/清除
+          if (mySeq !== analysisSeq) return;
           if (index >= requestPoints.length) { setAnalyzing(false); onDone(allElevs); return; }
           let progress = Math.round(((chunkNum - 1) / totalChunks) * 100);
-          setStatus(`正在掃描地形... 進度 ${progress}%`, '#d32f2f');
+          setStatus(`正在掃描地形（備援來源）... 進度 ${progress}%`, '#d32f2f');
           let chunk = requestPoints.slice(index, index + chunkSize);
           let lats = chunk.map(p => p.lat.toFixed(5)).join(',');
           let lngs = chunk.map(p => p.lng.toFixed(5)).join(',');
@@ -430,7 +541,7 @@
             .catch(err => {
               if (mySeq !== analysisSeq) return;
               if (retries > 0) {
-                setStatus(`地形資料忙碌中，等待重試... (剩餘 ${retries} 次)`, '#e65100');
+                setStatus(`備援地形資料忙碌中，等待重試... (剩餘 ${retries} 次)`, '#e65100');
                 setTimeout(() => fetchChunk(index, chunkNum, retries - 1), 1500);
               } else {
                 allElevs = allElevs.concat(new Array(chunk.length).fill(0));
