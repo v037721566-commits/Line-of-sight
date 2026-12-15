@@ -111,6 +111,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <button type="button" id="refetchBtn">重新取得地形高</button>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v10（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -118,7 +119,15 @@
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(err => console.log('SW 註冊失敗:', err));
+        let swReloaded = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (swReloaded) return;
+          swReloaded = true;
+          window.location.reload();
+        });
+        navigator.serviceWorker.register('./sw.js')
+          .then(reg => reg.update())
+          .catch(err => console.log('SW 註冊失敗:', err));
       });
     }
 
