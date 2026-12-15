@@ -49,8 +49,6 @@
     .ground-info { color: #2e7d32; }
     .ground-row { margin: 0 0 10px; font-size: 17px; }
     .coord-head { display: flex; align-items: center; margin-top: 4px; }
-    #refetchBtn { display: none; background: #1976d2; margin-top: 10px; }
-    #refetchBtn.show { display: block; }
     #elevationChart { touch-action: pan-y; }
     .elev-tooltip { background-color: rgba(255, 255, 255, 0.92); border: 2px solid #4caf50; color: #333; font-weight: bold; font-size: 15px; padding: 5px 9px; }
     #coordPanel, #circlePanel { background: #e8f5e9; padding: 11px; border-radius: 8px; margin-bottom: 12px; font-size: 17px; font-weight: bold; }
@@ -134,8 +132,7 @@
     </div>
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
-    <button type="button" id="refetchBtn">重新取得地形高</button>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v19（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v20（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -182,9 +179,6 @@
         circleBtn.innerText = on ? '停止分析' : '分析圓形範圍可視區';
         startBtn.classList.toggle('analyzing', on);
         circleBtn.classList.toggle('analyzing', on);
-        const refetchBtn = document.getElementById('refetchBtn');
-        refetchBtn.innerText = on ? '停止分析' : '重新取得地形高';
-        refetchBtn.classList.toggle('analyzing', on);
       }
 
       function stopAnalysis(showStatus = true) {
@@ -285,14 +279,6 @@
         if (isAnalyzing) stopAnalysis();
         else if (points.length >= 2 && analysisMode === 'circle' && cachedElevations) calculateProfileData();
         else startSectorAnalysis();
-      });
-      document.getElementById('refetchBtn').addEventListener('click', () => {
-        if (isAnalyzing) { stopAnalysis(); return; }
-        if (points.length < 2) { setStatus('請先標記A、B點', '#d32f2f'); return; }
-        terrainTileCache.clear();
-        setStatus('正在重新上網取得地形高資料...', '#d32f2f');
-        if (analysisMode === 'profile') calculateProfileData();
-        else calculateTacticalData();
       });
       document.getElementById('settingsBtn').addEventListener('click', () => {
         const panel = document.getElementById('settingsPanel');
@@ -456,7 +442,6 @@
       function hideChart() {
         if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
         document.getElementById('chart-wrapper').classList.remove('show');
-        document.getElementById('refetchBtn').classList.remove('show');
         if (profileLine) { mapLayers.removeLayer(profileLine); profileLine = null; }
         if (syncMarker) { mapLayers.removeLayer(syncMarker); syncMarker = null; }
         if (clickMarker) { mapLayers.removeLayer(clickMarker); clickMarker = null; }
@@ -661,7 +646,6 @@
         markerA = null; markerB = null; groundElevA = 0; groundElevB = 0; mapLayers.clearLayers();
         if(chartInstance) { chartInstance.destroy(); chartInstance = null; }
         document.getElementById('chart-wrapper').classList.remove('show');
-        document.getElementById('refetchBtn').classList.remove('show');
         profileLine = null;
         chartTerrainData = []; chartTerrainHeights = [];
         updateGroundInfo();
@@ -901,7 +885,6 @@
         L.circle(points[0], { radius: circleRadiusM, color: '#1976d2', weight: 2, dashArray: '6, 6', fill: false, interactive: false }).addTo(mapLayers);
         const stats = drawShadows(currentRays, cachedElevations.map(e => e || 0), circleRayCount, circleStepCount, hUnit, searchH, true, document.getElementById('searchHRef').value === 'MSL');
         document.getElementById('chart-wrapper').classList.remove('show');
-        document.getElementById('refetchBtn').classList.remove('show');
         const radiusText = dUnit === 'km' ? (circleRadiusM / 1000).toFixed(2) : (circleRadiusM / 1852).toFixed(2);
         const zeroPct = cachedElevations.length ? cachedElevations.filter(e => !e).length / cachedElevations.length * 100 : 0;
         const warn = zeroPct > 90 ? '（警告：地形資料多為0，可能未取得，請重新分析）' : '';
@@ -1010,7 +993,6 @@
         const totalX = Number(toD(currentTotalDist).toFixed(3));
         const cBearing = magneticBearing(profileTrueBearing, points[0].lat, points[0].lng);
         document.getElementById('chart-wrapper').classList.add('show');
-        document.getElementById('refetchBtn').classList.add('show');
         if (chartInstance) chartInstance.destroy();
         chartInstance = new Chart(document.getElementById('elevationChart').getContext('2d'), {
           type: 'line',
@@ -1195,7 +1177,6 @@
         }
 
         document.getElementById('chart-wrapper').classList.add('show');
-        document.getElementById('refetchBtn').classList.add('show');
         chartTerrainData = terrainData;
         chartTerrainHeights = elevations.map(e => Number((hUnit === 'm' ? (e || 0) : (e || 0) * 3.28084).toFixed(1)));
         if(chartInstance) chartInstance.destroy();
