@@ -135,7 +135,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <button type="button" id="refetchBtn">重新取得地形高</button>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v16（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v17（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -324,8 +324,8 @@
         document.getElementById('coordInputsB').innerHTML =
           `<div class="coord-head"><span style="color:#f57c00;">B點座標</span><button id="addBBtn" class="coord-btn" style="background:#ff9800;">標記B點</button><button id="clearBBtn" class="coord-btn" style="background:#90a4ae;">清除B點</button></div>` +
           `<div class="coord-row">${latB}</div><div class="coord-row">${lngB}</div>`;
-        document.getElementById('addABtn').addEventListener('click', () => { if (points.length > 0) alert('A點已存在'); else handleManual('A'); });
-        document.getElementById('addBBtn').addEventListener('click', () => { if (points.length === 0) alert('請先標記A點'); else if (points.length >= 2) alert('B點已存在'); else handleManual('B'); });
+        document.getElementById('addABtn').addEventListener('click', () => handleManual('A'));
+        document.getElementById('addBBtn').addEventListener('click', () => { if (points.length === 0) alert('請先標記A點'); else handleManual('B'); });
         document.getElementById('clearABtn').addEventListener('click', () => clearPoint('A'));
         document.getElementById('clearBBtn').addEventListener('click', () => clearPoint('B'));
         if (typeof points !== 'undefined') {
@@ -336,7 +336,41 @@
 
       function handleManual(type) {
         let ll = getManualCoords(type);
-        if (ll) { map.flyTo(ll, 12); addPointLogic(ll); } else alert('請檢查座標輸入！');
+        if (!ll) { alert('請檢查座標輸入！'); return; }
+        map.flyTo(ll, 12);
+        const idx = type === 'A' ? 0 : 1;
+        if (points[idx]) replacePoint(type, ll);
+        else addPointLogic(ll);
+      }
+
+      // 已有該點時直接修改座標：移動標記並重新取得地形高，不必先清除
+      function replacePoint(type, latlng) {
+        stopAnalysis(false);
+        const idx = type === 'A' ? 0 : 1;
+        const myPointSeq = ++pointSeq;
+        hideChart();
+        if (type === 'A') { cachedElevations = null; currentRays = null; analysisMode = null; clearAnalysisLayers(); }
+        points[idx] = latlng;
+        const marker = type === 'A' ? markerA : markerB;
+        if (marker) {
+          marker.setLatLng(latlng);
+          marker.setTooltipContent(`${type}點地形高讀取中...`);
+          marker.openTooltip();
+        }
+        fillCoordInputs(type, latlng);
+        setStatus(`正在更新${type}點座標與地形高...`, '#d32f2f');
+        elevationsFromTiles([latlng], () => myPointSeq !== pointSeq)
+          .then(elevs => applyReplaced(elevs[0]))
+          .catch(() => applyReplaced(0));
+        function applyReplaced(elev) {
+          if (myPointSeq !== pointSeq) return;
+          if (type === 'A') groundElevA = elev; else groundElevB = elev;
+          const hUnit = document.getElementById('hUnit').value;
+          const val = hUnit === 'm' ? elev.toFixed(1) : (elev * 3.28084).toFixed(1);
+          if (marker) marker.setTooltipContent(`${type}點地形高: ${val} ${hUnit} MSL`);
+          updateGroundInfo();
+          setStatus(`已更新${type}點座標，地形高 ${val} ${hUnit} MSL`, '#1565c0');
+        }
       }
 
       function getManualCoords(type) {
