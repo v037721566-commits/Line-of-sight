@@ -46,6 +46,8 @@
     #chart-wrapper { position: relative; height: 230px; width: 100%; margin-top: 8px; display: none; }
     #chart-wrapper.show { display: block; }
     .antenna-row { margin: 6px 0 10px; }
+    .ground-info { color: #2e7d32; }
+    #elevationChart { touch-action: none; }
     .elev-tooltip { background-color: rgba(255, 255, 255, 0.92); border: 2px solid #4caf50; color: #333; font-weight: bold; font-size: 15px; padding: 5px 9px; }
     #coordPanel, #circlePanel { background: #e8f5e9; padding: 11px; border-radius: 8px; margin-bottom: 12px; font-size: 17px; font-weight: bold; }
     #circlePanel { background: #e3f2fd; }
@@ -92,12 +94,12 @@
       <div>A、B點座標</div>
       <div id="coordInputsA"></div>
       <div class="input-row antenna-row">
-        <div class="input-group"><span>天線高</span>: <input type="number" id="hA" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hARef" class="ref-select" aria-label="A點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select></div>
+        <div class="input-group"><span>天線高</span>: <input type="number" id="hA" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hARef" class="ref-select" aria-label="A點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select> <span id="groundAInfo" class="ground-info">地形高：—</span></div>
       </div>
       <hr class="ab-divider">
       <div id="coordInputsB"></div>
       <div class="input-row antenna-row">
-        <div class="input-group"><span>天線高</span>: <input type="number" id="hB" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hBRef" class="ref-select" aria-label="B點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select></div>
+        <div class="input-group"><span>天線高</span>: <input type="number" id="hB" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hBRef" class="ref-select" aria-label="B點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select> <span id="groundBInfo" class="ground-info">地形高：—</span></div>
       </div>
       <button type="button" id="startBtn">開始分析</button>
     </div>
@@ -124,7 +126,8 @@
       let mapLayers = L.layerGroup().addTo(map);
       let points = [], chartInstance = null, cachedElevations = null, currentRays = null, currentTotalDist = 0;
       let markerA = null, markerB = null, groundElevA = 0, groundElevB = 0, currentProfileCoords = [], syncMarker = null, isFetchingPoint = false;
-      let clickMarker = null, chartClickedIndex = null; 
+      let clickMarker = null, chartClickedIndex = null;
+      let chartTerrainData = [], chartTerrainHeights = []; 
       
       let dynamicRayCount = 31, dynamicStepCount = 50;
       let analysisMode = null; // 'sector' | 'circle'
@@ -196,6 +199,14 @@
       function syncUnitLabels() {
         document.getElementById('radiusUnit').innerText = document.getElementById('dUnit').value;
         document.querySelectorAll('.hUnitLabel').forEach(el => { el.innerText = document.getElementById('hUnit').value; });
+        updateGroundInfo();
+      }
+
+      function updateGroundInfo() {
+        const hUnit = document.getElementById('hUnit').value;
+        const fmt = elev => `地形高：${(hUnit === 'm' ? elev : elev * 3.28084).toFixed(1)} ${hUnit} MSL`;
+        document.getElementById('groundAInfo').innerText = points.length >= 1 ? fmt(groundElevA) : '地形高：—';
+        document.getElementById('groundBInfo').innerText = points.length >= 2 ? fmt(groundElevB) : '地形高：—';
       }
 
       // 高度基準：AGL = 離地高度，MSL = 海平面絕對高度（皆以目前高度單位計）
@@ -297,15 +308,21 @@
         isFetchingPoint = true;
         const myPointSeq = ++pointSeq;
         let currentIdx = points.length, markerName = currentIdx === 0 ? 'A點' : 'B點';
-        let marker = L.marker(latlng).addTo(mapLayers).bindTooltip(`${markerName} (高度讀取中...)`, {permanent: true, direction: currentIdx===0?'right':'left', className: 'elev-tooltip'}).openTooltip();
+        let marker = L.marker(latlng).addTo(mapLayers).bindTooltip(`${markerName}地形高讀取中...`, {permanent: false, direction: currentIdx===0?'right':'left', className: 'elev-tooltip'}).openTooltip();
+        marker.on('click', e => {
+          if (e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
+          if (marker.isTooltipOpen()) marker.closeTooltip();
+          else marker.openTooltip();
+        });
         if (currentIdx === 0) markerA = marker; else markerB = marker;
 
         function applyElev(elev) {
             if (myPointSeq !== pointSeq) return; // 已清除/停止，忽略舊請求
             if (currentIdx === 0) groundElevA = elev; else groundElevB = elev;
             let hUnit = document.getElementById('hUnit').value;
-            marker.setTooltipContent(`${markerName}地表: ${hUnit==='m'?elev.toFixed(1):(elev*3.28084).toFixed(1)}${hUnit}`);
+            marker.setTooltipContent(`${markerName}地形高: ${hUnit==='m'?elev.toFixed(1):(elev*3.28084).toFixed(1)} ${hUnit} MSL`);
             points.push(latlng);
+            updateGroundInfo();
             isFetchingPoint = false;
             if (afterApply) { afterApply(); return; }
             if (points.length === 1) setStatus('已標記起點A，可標記B點後按「開始分析」，或做圓形分析', '#1565c0');
@@ -344,6 +361,8 @@
         if(chartInstance) { chartInstance.destroy(); chartInstance = null; }
         document.getElementById('chart-wrapper').classList.remove('show');
         profileLine = null;
+        chartTerrainData = []; chartTerrainHeights = [];
+        updateGroundInfo();
         document.querySelectorAll('#coordInputsA input, #coordInputsB input').forEach(el => { el.value = ''; });
         document.getElementById('radiusVal').value = '';
         document.getElementById('searchH').value = '';
@@ -487,6 +506,63 @@
         return (trueBearing - declination + 360) % 360;
       }
 
+      // 圖表探測點：點選或拖曳地形線，顯示高度與距A距離，並在地圖標出對應點
+      function updateChartProbe(index) {
+        if (!chartInstance || !chartTerrainData.length) return;
+        index = Math.max(0, Math.min(chartTerrainData.length - 1, index));
+        chartClickedIndex = index;
+        const pt = chartTerrainData[index];
+        const height = chartTerrainHeights[index];
+        const hUnit = document.getElementById('hUnit').value;
+        const dUnit = document.getElementById('dUnit').value;
+        chartInstance.data.datasets.forEach(ds => {
+          if (ds.label === '探測點') ds.data = [{ x: pt.x, y: pt.y }];
+          if (ds.label === '圖表點擊探測') ds.data = [{ x: 0, y: chartInstance.data.datasets[1].data[0].y }, { x: pt.x, y: pt.y }];
+        });
+        chartInstance.update('none');
+        setStatus(`探測點：距A點 ${pt.x.toFixed(2)} ${dUnit}，地形高 ${height.toFixed(1)} ${hUnit} MSL`, '#6a1b9a');
+        const coord = currentProfileCoords[index];
+        if (coord) {
+          if (clickMarker) mapLayers.removeLayer(clickMarker);
+          clickMarker = L.circleMarker([coord.lat, coord.lng], {
+            radius: 8, color: '#fff', weight: 2, fillColor: '#9c27b0', fillOpacity: 1
+          }).addTo(mapLayers);
+          clickMarker.bindTooltip(`探測點：距A ${pt.x.toFixed(2)} ${dUnit}，${height.toFixed(1)} ${hUnit} MSL`, {
+            permanent: true, direction: 'top', className: 'elev-tooltip'
+          }).openTooltip();
+        }
+      }
+
+      (function setupChartProbe() {
+        const canvas = document.getElementById('elevationChart');
+        let dragging = false;
+        function probeFromEvent(e) {
+          if (!chartInstance || !chartTerrainData.length) return;
+          const rect = canvas.getBoundingClientRect();
+          const px = e.clientX - rect.left;
+          const py = e.clientY - rect.top;
+          const area = chartInstance.chartArea;
+          if (!area || px < area.left || px > area.right || py < area.top || py > area.bottom) return;
+          const xVal = chartInstance.scales.x.getValueForPixel(px);
+          let best = 0, bestDiff = Infinity;
+          chartTerrainData.forEach((pt, i) => {
+            const diff = Math.abs(pt.x - xVal);
+            if (diff < bestDiff) { bestDiff = diff; best = i; }
+          });
+          updateChartProbe(best);
+        }
+        canvas.addEventListener('pointerdown', e => {
+          dragging = true;
+          try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+          probeFromEvent(e);
+          e.preventDefault();
+        });
+        canvas.addEventListener('pointermove', e => { if (dragging) probeFromEvent(e); });
+        const end = () => { dragging = false; };
+        canvas.addEventListener('pointerup', end);
+        canvas.addEventListener('pointercancel', end);
+      })();
+
       function calculateProfileData() {
         const p1 = points[0], p2 = points[1];
         analysisMode = 'profile';
@@ -524,6 +600,9 @@
           y: Number(toH(e || 0).toFixed(1))
         }));
         const absA = getAbsA(hUnit), absB = getAbsB(hUnit);
+        chartTerrainData = terrainData;
+        chartTerrainHeights = elevations.map(e => Number(toH(e || 0).toFixed(1)));
+        chartClickedIndex = null;
         const totalX = Number(toD(currentTotalDist).toFixed(3));
         const cBearing = magneticBearing(profileTrueBearing, points[0].lat, points[0].lng);
         document.getElementById('chart-wrapper').classList.add('show');
@@ -534,14 +613,15 @@
             { label: '地形高', data: terrainData, borderColor: '#2ca02c', backgroundColor: 'rgba(44,160,44,0.2)', fill: true, pointRadius: 0, borderWidth: 2, tension: 0.1 },
             { label: 'A-B連線', data: [{x:0,y:Number(absA.toFixed(1))},{x:totalX,y:Number(absB.toFixed(1))}], borderColor: '#d32f2f', borderDash: [5,5], fill: false, pointRadius: 0, borderWidth: 2 },
             { label: 'A點', data: [{x:0,y:Number(absA.toFixed(1))}], borderColor: '#1976d2', backgroundColor: '#1976d2', pointRadius: 7, pointStyle: 'circle', showLine: false },
-            { label: 'B點', data: [{x:totalX,y:Number(absB.toFixed(1))}], borderColor: '#f57c00', backgroundColor: '#f57c00', pointRadius: 7, pointStyle: 'circle', showLine: false }
+            { label: 'B點', data: [{x:totalX,y:Number(absB.toFixed(1))}], borderColor: '#f57c00', backgroundColor: '#f57c00', pointRadius: 7, pointStyle: 'circle', showLine: false },
+            { label: '探測點', data: [], borderColor: '#9c27b0', backgroundColor: '#9c27b0', pointRadius: 8, pointStyle: 'circle', showLine: false }
           ]},
           options: {
             responsive: true, maintainAspectRatio: false,
-            plugins: { legend: { position: 'top', labels: { font: { size: 14 } } } },
+            plugins: { legend: { position: 'top', labels: { font: { size: 14 } } }, tooltip: { enabled: false } },
             scales: {
               y: { title: { display: true, text: `高度 (${hUnit} MSL)`, font: { size: 14 } }, ticks: { font: { size: 13 } } },
-              x: { type: 'linear', min: 0, title: { display: true, text: `C方位距離 (${dUnit})，C=${cBearing.toFixed(0)}°（磁北）`, font: { size: 14 } }, ticks: { font: { size: 13 } } }
+              x: { type: 'linear', min: 0, title: { display: true, text: `${cBearing.toFixed(0)}°（磁北）距離 (${dUnit})`, font: { size: 14 } }, ticks: { font: { size: 13 } } }
             }
           }
         });
@@ -598,8 +678,8 @@
 
         let valA = hUnit === 'm' ? groundElevA.toFixed(1) : (groundElevA * 3.28084).toFixed(1);
         let valB = hUnit === 'm' ? groundElevB.toFixed(1) : (groundElevB * 3.28084).toFixed(1);
-        if(markerA) markerA.setTooltipContent(`A地表: ${valA}${hUnit}`);
-        if(markerB) markerB.setTooltipContent(`B地表: ${valB}${hUnit}`);
+        if(markerA) markerA.setTooltipContent(`A點地形高: ${valA} ${hUnit} MSL`);
+        if(markerB) markerB.setTooltipContent(`B點地形高: ${valB} ${hUnit} MSL`);
 
         if(clickMarker) { mapLayers.removeLayer(clickMarker); clickMarker = null; }
 
@@ -710,6 +790,8 @@
         }
 
         document.getElementById('chart-wrapper').classList.add('show');
+        chartTerrainData = terrainData;
+        chartTerrainHeights = elevations.map(e => Number((hUnit === 'm' ? (e || 0) : (e || 0) * 3.28084).toFixed(1)));
         if(chartInstance) chartInstance.destroy();
         const cBearing = points.length >= 2 ? magneticBearing(getBearing(points[0].lat, points[0].lng, points[1].lat, points[1].lng), points[0].lat, points[0].lng) : 0;
         const totalX = terrainData.length ? terrainData[terrainData.length - 1].x : 0;
@@ -723,42 +805,11 @@
               { label: losLabelText, data: losData, borderColor: '#d32f2f', borderDash: [5, 5], fill: false, pointRadius: 0, borderWidth: 2 },
               { label: '圖表點擊探測', data: probeData, borderColor: '#9c27b0', borderDash: [6, 6], fill: false, pointRadius: [0, 6], pointBackgroundColor: '#9c27b0', borderWidth: 2 },
               { label: 'A點', data: [{x:0, y:Number(absA.toFixed(1))}], borderColor: '#1976d2', backgroundColor: '#1976d2', pointRadius: 7, showLine: false },
-              { label: 'B點', data: [{x:totalX, y:Number(absB.toFixed(1))}], borderColor: '#f57c00', backgroundColor: '#f57c00', pointRadius: 7, showLine: false }
+              { label: 'B點', data: [{x:totalX, y:Number(absB.toFixed(1))}], borderColor: '#f57c00', backgroundColor: '#f57c00', pointRadius: 7, showLine: false },
+              { label: '探測點', data: [], borderColor: '#9c27b0', backgroundColor: '#9c27b0', pointRadius: 8, showLine: false }
           ]},
-          options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'nearest', axis: 'x', intersect: false }, plugins: { legend: { position: 'top', labels: { font: { size: 13 } } } },
-            scales: { y: { title: { display: true, text: `高度 (${hUnit} MSL)`, font: { size: 14 } }, ticks: { font: { size: 13 } } }, x: { type: 'linear', title: { display: true, text: `C方位距離 (${dUnit})，C=${cBearing.toFixed(0)}°（磁北）`, font: { size: 14 } }, ticks: { font: { size: 13 } } } },
-            
-            onClick: (e, activeElements) => {
-              if (activeElements && activeElements.length > 0) {
-                chartClickedIndex = activeElements[0].index;
-                let x_val = terrainData[chartClickedIndex].x;
-                let target_y = bIsMSL ? (hB_AGL + (terrainData[chartClickedIndex].y - (hUnit === 'm' ? elevations[chartClickedIndex] : elevations[chartClickedIndex] * 3.28084))) : (terrainData[chartClickedIndex].y + hB_AGL);
-
-                chartInstance.data.datasets[2].data = [
-                    { x: 0, y: losData[0].y },
-                    { x: x_val, y: target_y }
-                ];
-                chartInstance.update();
-
-                let coord = currentProfileCoords[chartClickedIndex];
-                if (coord) {
-                  if (clickMarker) mapLayers.removeLayer(clickMarker);
-                  clickMarker = L.circleMarker([coord.lat, coord.lng], {
-                    radius: 7, color: '#fff', weight: 2, fillColor: '#9c27b0', fillOpacity: 1, zIndexOffset: 1000
-                  }).addTo(mapLayers);
-                  clickMarker.bindTooltip(`探測點: ${target_y.toFixed(1)}${hUnit} (含B點天線高)`, {
-                    permanent: true, direction: 'top', className: 'elev-tooltip'
-                  }).openTooltip();
-                }
-              }
-            },
-            
-            onHover: (e, activeElements) => {
-              if (activeElements.length > 0) {
-                let coord = currentProfileCoords[activeElements[0].index];
-                if (coord) { if (!syncMarker) syncMarker = L.circleMarker([coord.lat, coord.lng], { radius: 6, color: '#fff', weight: 2, fillColor: '#ffeb3b', fillOpacity: 1, zIndexOffset: 999 }).addTo(mapLayers); else syncMarker.setLatLng([coord.lat, coord.lng]); }
-              } else if (syncMarker) { mapLayers.removeLayer(syncMarker); syncMarker = null; }
-            }
+          options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'nearest', axis: 'x', intersect: false }, plugins: { legend: { position: 'top', labels: { font: { size: 13 } } }, tooltip: { enabled: false } },
+            scales: { y: { title: { display: true, text: `高度 (${hUnit} MSL)`, font: { size: 14 } }, ticks: { font: { size: 13 } } }, x: { type: 'linear', title: { display: true, text: `${cBearing.toFixed(0)}°（磁北）距離 (${dUnit})`, font: { size: 14 } }, ticks: { font: { size: 13 } } } }
           }
         });
       }
