@@ -135,7 +135,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <button type="button" id="refetchBtn">重新取得地形高</button>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v17（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v18（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -375,13 +375,32 @@
 
       function getManualCoords(type) {
         const fmt = document.getElementById('coordFormat').value;
-        let lat = 0, lng = 0;
-        try {
-          if (fmt === 'DD') { lat = parseFloat(document.getElementById(`latDD_${type}`).value); lng = parseFloat(document.getElementById(`lngDD_${type}`).value); }
-          else if (fmt === 'DDM') { lat = parseFloat(document.getElementById(`latD_${type}`).value||0) + parseFloat(document.getElementById(`latM_${type}`).value||0)/60; lng = parseFloat(document.getElementById(`lngD_${type}`).value||0) + parseFloat(document.getElementById(`lngM_${type}`).value||0)/60; }
-          else { lat = parseFloat(document.getElementById(`latD_${type}`).value||0) + parseFloat(document.getElementById(`latM_${type}`).value||0)/60 + parseFloat(document.getElementById(`latS_${type}`).value||0)/3600; lng = parseFloat(document.getElementById(`lngD_${type}`).value||0) + parseFloat(document.getElementById(`lngM_${type}`).value||0)/60 + parseFloat(document.getElementById(`lngS_${type}`).value||0)/3600; }
-          if (isNaN(lat) || isNaN(lng)) return null; return L.latLng(lat, lng);
-        } catch(e) { return null; }
+        const val = id => {
+          const el = document.getElementById(id);
+          if (!el || el.value.trim() === '') return null;
+          const v = parseFloat(el.value);
+          return isNaN(v) ? null : v;
+        };
+        let lat, lng;
+        if (fmt === 'DD') {
+          lat = val(`latDD_${type}`); lng = val(`lngDD_${type}`);
+          if (lat === null || lng === null) return null;
+        } else if (fmt === 'DDM') {
+          const laD = val(`latD_${type}`), laM = val(`latM_${type}`), loD = val(`lngD_${type}`), loM = val(`lngM_${type}`);
+          if ([laD, laM, loD, loM].includes(null)) return null;
+          if (laM < 0 || laM >= 60 || loM < 0 || loM >= 60) return null;
+          lat = laD + Math.sign(laD || 1) * laM / 60;
+          lng = loD + Math.sign(loD || 1) * loM / 60;
+        } else {
+          const laD = val(`latD_${type}`), laM = val(`latM_${type}`), laS = val(`latS_${type}`);
+          const loD = val(`lngD_${type}`), loM = val(`lngM_${type}`), loS = val(`lngS_${type}`);
+          if ([laD, laM, laS, loD, loM, loS].includes(null)) return null;
+          if (laM < 0 || laM >= 60 || loM < 0 || loM >= 60 || laS < 0 || laS >= 60 || loS < 0 || loS >= 60) return null;
+          lat = laD + Math.sign(laD || 1) * (laM / 60 + laS / 3600);
+          lng = loD + Math.sign(loD || 1) * (loM / 60 + loS / 3600);
+        }
+        if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+        return L.latLng(lat, lng);
       }
 
       map.on('click', (e) => addPointLogic(e.latlng));
