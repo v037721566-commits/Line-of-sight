@@ -111,7 +111,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <button type="button" id="refetchBtn">重新取得地形高</button>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v10（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v11（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -302,6 +302,10 @@
           `<div class="coord-row">${latB}</div><div class="coord-row">${lngB}</div>`;
         document.getElementById('addABtn').addEventListener('click', () => { if (points.length > 0) alert('A點已存在'); else handleManual('A'); });
         document.getElementById('addBBtn').addEventListener('click', () => { if (points.length === 0) alert('請先標記A點'); else if (points.length >= 2) alert('B點已存在'); else handleManual('B'); });
+        if (typeof points !== 'undefined') {
+          if (points[0]) fillCoordInputs('A', points[0]);
+          if (points[1]) fillCoordInputs('B', points[1]);
+        }
       }
 
       function handleManual(type) {
@@ -334,6 +338,37 @@
         syncMarker = null; clickMarker = null;
       }
 
+      function fillCoordInputs(type, latlng) {
+        const fmt = document.getElementById('coordFormat').value;
+        const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+        const split = v => {
+          const sign = v < 0 ? -1 : 1;
+          const a = Math.abs(v);
+          const d = Math.floor(a);
+          const mFull = (a - d) * 60;
+          const m = Math.floor(mFull);
+          const sec = (mFull - m) * 60;
+          return { sign, d, m, mFull, sec };
+        };
+        const la = split(latlng.lat), lo = split(latlng.lng);
+        if (fmt === 'DD') {
+          set(`latDD_${type}`, latlng.lat.toFixed(5));
+          set(`lngDD_${type}`, latlng.lng.toFixed(5));
+        } else if (fmt === 'DDM') {
+          set(`latD_${type}`, la.sign * la.d);
+          set(`latM_${type}`, la.mFull.toFixed(3));
+          set(`lngD_${type}`, lo.sign * lo.d);
+          set(`lngM_${type}`, lo.mFull.toFixed(3));
+        } else {
+          set(`latD_${type}`, la.sign * la.d);
+          set(`latM_${type}`, la.m);
+          set(`latS_${type}`, la.sec.toFixed(1));
+          set(`lngD_${type}`, lo.sign * lo.d);
+          set(`lngM_${type}`, lo.m);
+          set(`lngS_${type}`, lo.sec.toFixed(1));
+        }
+      }
+
       function addPointLogic(latlng, afterApply) {
         if (points.length >= 2 || isFetchingPoint) return;
         isFetchingPoint = true;
@@ -353,6 +388,7 @@
             let hUnit = document.getElementById('hUnit').value;
             marker.setTooltipContent(`${markerName}地形高: ${hUnit==='m'?elev.toFixed(1):(elev*3.28084).toFixed(1)} ${hUnit} MSL`);
             points.push(latlng);
+            fillCoordInputs(currentIdx === 0 ? 'A' : 'B', latlng);
             updateGroundInfo();
             isFetchingPoint = false;
             if (afterApply) { afterApply(); return; }
@@ -727,7 +763,7 @@
           const dUnit = document.getElementById('dUnit').value;
           const distText = dUnit === 'km' ? (currentTotalDist / 1000).toFixed(2) : (currentTotalDist / 1852).toFixed(2);
           const cBearing = magneticBearing(profileTrueBearing, p1.lat, p1.lng);
-          setStatus(`AB分析圖完成：C方位 ${cBearing.toFixed(0)}°（磁北），距離 ${distText} ${dUnit}`, '#1565c0');
+          setStatus(`AB分析圖完成：方位 ${cBearing.toFixed(0)}°（磁北），距離 ${distText} ${dUnit}`, '#1565c0');
           document.getElementById('panelContent').scrollTop = document.getElementById('panelContent').scrollHeight;
         });
       }
