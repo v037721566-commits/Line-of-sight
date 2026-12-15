@@ -111,7 +111,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <button type="button" id="refetchBtn">重新取得地形高</button>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v13（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v14（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -146,7 +146,7 @@
       
       let dynamicRayCount = 31, dynamicStepCount = 50;
       let analysisMode = null; // 'sector' | 'circle'
-      let circleRadiusM = 0, circleRayCount = 72, circleStepCount = 30;
+      let circleRadiusM = 0, circleRayCount = 120, circleStepCount = 30;
       let isAnalyzing = false, analysisSeq = 0, pointSeq = 0;
       let profileLine = null, profileTrueBearing = 0;
 
@@ -694,6 +694,7 @@
         const p1 = points[0];
         const dUnit = document.getElementById('dUnit').value;
         circleRadiusM = dUnit === 'km' ? radiusVal * 1000 : radiusVal * 1852;
+        circleStepCount = Math.max(30, Math.min(140, Math.ceil(circleRadiusM / 1000)));
         analysisMode = 'circle';
         currentTotalDist = circleRadiusM;
         chartClickedIndex = null;
@@ -732,7 +733,9 @@
         document.getElementById('chart-wrapper').classList.remove('show');
         document.getElementById('refetchBtn').classList.remove('show');
         const radiusText = dUnit === 'km' ? (circleRadiusM / 1000).toFixed(2) : (circleRadiusM / 1852).toFixed(2);
-        setStatus(`圓形分析完成：半徑 ${radiusText} ${dUnit}，搜索高度 ${searchH} ${hUnit} ${document.getElementById('searchHRef').value}，可視比例約 ${stats.visiblePercent.toFixed(0)}%，點選B點可看AB地形分析圖`, '#1565c0');
+        const zeroPct = cachedElevations.length ? cachedElevations.filter(e => !e).length / cachedElevations.length * 100 : 0;
+        const warn = zeroPct > 90 ? '（警告：地形資料多為0，可能未取得，請重新分析）' : '';
+        setStatus(`圓形分析完成：半徑 ${radiusText} ${dUnit}，搜索高度 ${searchH} ${hUnit} ${document.getElementById('searchHRef').value}，A點高度 ${getAbsA(hUnit).toFixed(0)} ${hUnit} MSL，可視比例約 ${stats.visiblePercent.toFixed(0)}%${warn}，點選B點可看AB地形分析圖`, '#1565c0');
       }
 
 
