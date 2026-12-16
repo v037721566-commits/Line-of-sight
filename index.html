@@ -143,7 +143,7 @@
 
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v31（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v32（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -173,7 +173,7 @@
       let mapLayers = L.layerGroup().addTo(map);
       let points = [], chartInstance = null, cachedElevations = null, circleElevations = null, profileElevations = null, currentRays = null, currentTotalDist = 0;
       let markerA = null, markerB = null, groundElevA = 0, groundElevB = 0, currentProfileCoords = [], syncMarker = null, isFetchingPoint = false;
-      let clickMarker = null, chartClickedIndex = null;
+      let clickMarker = null, chartClickedIndex = null, probeDragging = false;
       let chartTerrainData = [], chartTerrainHeights = []; 
       
       let dynamicRayCount = 31, dynamicStepCount = 50;
@@ -966,8 +966,36 @@
         chartInstance.update('none');
         const coord = currentProfileCoords[index];
         if (coord) {
-          if (clickMarker) clickMarker.setLatLng(coord);
-          else clickMarker = L.circleMarker(coord, { radius: 7, color: '#6a1b9a', weight: 3, fillColor: '#ce93d8', fillOpacity: 0.9, interactive: false }).addTo(mapLayers);
+          if (clickMarker) { if (!probeDragging) clickMarker.setLatLng(coord); }
+          else {
+            clickMarker = L.marker(coord, {
+              draggable: true,
+              icon: L.divIcon({ className: '', html: '<div style="width:18px;height:18px;border-radius:50%;background:#ce93d8;border:3px solid #6a1b9a;box-sizing:border-box;"></div>', iconSize: [18, 18], iconAnchor: [9, 9] })
+            }).addTo(mapLayers);
+            clickMarker.on('dragstart', () => { probeDragging = true; });
+            clickMarker.on('drag', () => {
+              if (points.length < 2 || !currentProfileCoords.length) return;
+              const ll = clickMarker.getLatLng();
+              const a = points[0], b = points[1];
+              const kx = Math.cos(a.lat * Math.PI / 180);
+              const vx = (b.lng - a.lng) * kx, vy = b.lat - a.lat;
+              const wx = (ll.lng - a.lng) * kx, wy = ll.lat - a.lat;
+              let t = (vx * vx + vy * vy) ? (wx * vx + wy * vy) / (vx * vx + vy * vy) : 0;
+              t = Math.max(0, Math.min(1, t));
+              const snapped = L.latLng(a.lat + vy * t, a.lng + (b.lng - a.lng) * t);
+              clickMarker.setLatLng(snapped);
+              let best = 0, bestD = Infinity;
+              currentProfileCoords.forEach((c, i) => {
+                const d = map.distance(snapped, c);
+                if (d < bestD) { bestD = d; best = i; }
+              });
+              updateChartProbe(best);
+            });
+            clickMarker.on('dragend', () => {
+              probeDragging = false;
+              if (chartClickedIndex !== null) updateChartProbe(chartClickedIndex);
+            });
+          }
         }
         const bMag = points.length ? magneticBearing(profileTrueBearing, points[0].lat, points[0].lng) : 0;
         setStatus(`探測點：方位 ${bMag.toFixed(0)}°（磁北），距A點水平距離 ${pt.x.toFixed(2)} ${dUnit}，地形高 ${height.toFixed(1)} ${hUnit} MSL`, '#6a1b9a');
