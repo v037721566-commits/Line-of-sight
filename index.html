@@ -138,7 +138,7 @@
 
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v29（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v30（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -315,16 +315,22 @@
           latA = lat('A'); lngA = lng('A'); latB = lat('B'); lngB = lng('B');
         }
         document.getElementById('coordInputsA').innerHTML =
-          `<div class="coord-head"><span style="color:#1976d2;">A點座標</span><span>常用 <select id="dbSelectA" style="max-width:190px;"></select></span></div>` +
+          `<div class="coord-head"><span style="color:#1976d2;">A點座標</span><button type="button" id="dbLoadBtnA" class="coord-btn" style="background:#546e7a;">載入常用</button><select id="dbSelectA" style="max-width:190px;display:none;"></select></div>` +
           `<div class="coord-row">${latA}</div><div class="coord-row">${lngA}</div>`;
         document.getElementById('coordInputsB').innerHTML =
-          `<div class="coord-head"><span style="color:#f57c00;">B點座標</span><span>常用 <select id="dbSelectB" style="max-width:190px;"></select></span></div>` +
+          `<div class="coord-head"><span style="color:#f57c00;">B點座標</span><button type="button" id="dbLoadBtnB" class="coord-btn" style="background:#546e7a;">載入常用</button><select id="dbSelectB" style="max-width:190px;display:none;"></select></div>` +
           `<div class="coord-row">${latB}</div><div class="coord-row">${lngB}</div>`;
         ['A', 'B'].forEach(t => {
+          document.getElementById('dbLoadBtn' + t).addEventListener('click', () => {
+            const sel = document.getElementById('dbSelect' + t);
+            sel.style.display = sel.style.display === 'none' ? '' : 'none';
+            if (sel.style.display !== 'none') sel.focus();
+          });
           document.getElementById('dbSelect' + t).addEventListener('change', e => {
             if (e.target.value === '' || !coordDb[+e.target.value]) return;
             const c = coordDb[+e.target.value];
             fillCoordInputs(t, L.latLng(c.lat, c.lng));
+            e.target.style.display = 'none';
             setStatus(`已填入${t}點座標：${c.name}，按「標記」標定`, '#1565c0');
           });
         });
