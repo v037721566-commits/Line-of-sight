@@ -138,7 +138,7 @@
 
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v24（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v25（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -323,7 +323,7 @@
             setStatus(`已填入${t}點座標：${c.name}，按「標記」標定`, '#1565c0');
           });
         });
-        if (typeof dbRender === 'function') dbRender();
+        try { dbRender(); } catch (e) {}
         if (typeof points !== 'undefined') {
           if (points[0]) fillCoordInputs('A', points[0]);
           if (points[1]) fillCoordInputs('B', points[1]);
