@@ -103,7 +103,7 @@
         <div class="input-group"><span style="white-space:nowrap;">指定方位（磁北）</span>: <input type="number" id="sectorBearing" step="1" min="0" max="359" placeholder="空白＝圓形" style="width:130px;"> <span class="unit-label">°</span></div>
       </div>
       <button type="button" id="circleBtn">開始分析</button>
-      <div class="hint">輸入半徑與搜索高度即可分析；指定方位空白為圓形範圍，輸入方位則只分析該方位±60°扇形。綠色格紋為該搜索高度可視範圍。</div>
+      <div class="hint">輸入半徑與搜索高度即可分析；指定方位空白為圓形範圍，輸入方位則只分析該方位±60°扇形。綠色範圍為該搜索高度可視範圍。</div>
     </div>
     <div id="buildingPanel" style="margin-top:12px;">
       <div>建築物（計入可視遮障）</div>
@@ -113,6 +113,7 @@
       <div style="display:flex;gap:8px;margin-top:8px;">
         <button type="button" id="buildingDrawBtn" style="flex:1;background:#795548;">繪製建築物</button>
         <button type="button" id="buildingFinishBtn" style="flex:1;background:#4caf50;display:none;">完成建築物</button>
+        <button type="button" id="buildingCancelBtn" style="flex:1;background:#e57373;display:none;">取消繪製</button>
         <button type="button" id="buildingClearBtn" style="flex:1;background:#90a4ae;">清除建築物</button>
       </div>
       <div class="hint" id="buildingHint">按「繪製建築物」後在地圖依序點建築物範圍的角點（至少3點），再按「完成建築物」。建築物高度以離地高計，會加入可視範圍與地形剖面計算，並存手機本機。</div>
@@ -158,7 +159,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <div id="probeHint" style="display:none;text-align:center;color:#6a1b9a;font-size:15px;margin-top:6px;">點地形線可探測點選處高度、距離</div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v41（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v42（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -187,6 +188,7 @@
 
       let mapLayers = L.layerGroup().addTo(map);
       let points = [], chartInstance = null, cachedElevations = null, circleElevations = null, profileElevations = null, currentRays = null, currentTotalDist = 0;
+      let circleRawElevations = null, profileRawElevations = null, profileDistances = [], profileExtraHeights = [];
       let markerA = null, markerB = null, groundElevA = 0, groundElevB = 0, currentProfileCoords = [], syncMarker = null, isFetchingPoint = false;
       let clickMarker = null, chartClickedIndex = null, probeDragging = false, probeHintDismissed = false;
       function hideProbeHint(resetDismissed) { document.getElementById('probeHint').style.display = 'none'; if (resetDismissed) probeHintDismissed = false; }
@@ -495,7 +497,7 @@
       function renderBuildings() {
         buildingLayers.clearLayers();
         buildings.forEach(b => {
-          L.polygon(b.pts, { color: '#795548', weight: 2, fillColor: '#a1887f', fillOpacity: 0.55 }).addTo(buildingLayers)
+          L.polygon(b.pts, { color: '#795548', weight: 2, fillColor: '#a1887f', fillOpacity: 0.55, bubblingMouseEvents: true }).addTo(buildingLayers)
             .bindTooltip(`建築物高 ${b.height} ${b.unit} AGL`, { permanent: false, direction: 'top' });
         });
         document.getElementById('buildingHint').innerText = buildings.length ? `目前有 ${buildings.length} 棟建築物，會加入可視範圍與地形剖面計算。按「繪製建築物」可再新增。` : '按「繪製建築物」後在地圖依序點建築物範圍的角點（至少3點），再按「完成建築物」。建築物高度以離地高計，會加入可視範圍與地形剖面計算，並存手機本機。';
@@ -503,51 +505,131 @@
       function addBuildingVertex(latlng) {
         buildingVertices.push([latlng.lat, latlng.lng]);
         if (buildingTempLine) buildingLayers.removeLayer(buildingTempLine);
-        buildingTempLine = L.polygon(buildingVertices, { color: '#d32f2f', weight: 2, dashArray: '6,6', fillColor: '#ef9a9a', fillOpacity: 0.4 }).addTo(buildingLayers);
+        buildingTempLine = L.polygon(buildingVertices, { color: '#d32f2f', weight: 2, dashArray: '6,6', fillColor: '#ef9a9a', fillOpacity: 0.4, bubblingMouseEvents: true }).addTo(buildingLayers);
         setStatus(`建築物繪製中：已點 ${buildingVertices.length} 個角點，點完按「完成建築物」`, '#795548');
+      }
+      function buildingHeightM(b) { const h = b.unit === 'ft' ? b.height / 3.28084 : b.height; return (isFinite(h) && h > 0) ? h : 0; }
+      function pointInPolygon(lat, lng, pts) {
+        let inside = false;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const yi = pts[i][0], xi = pts[i][1], yj = pts[j][0], xj = pts[j][1];
+          if (((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi)) inside = !inside;
+        }
+        return inside;
       }
       function pointInBuilding(lat, lng) {
         let maxH = 0;
-        buildings.forEach(b => {
-          let inside = false;
-          for (let i = 0, j = b.pts.length - 1; i < b.pts.length; j = i++) {
-            const yi = b.pts[i][0], xi = b.pts[i][1], yj = b.pts[j][0], xj = b.pts[j][1];
-            if (((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi)) inside = !inside;
-          }
-          if (inside) maxH = Math.max(maxH, b.unit === 'ft' ? b.height / 3.28084 : b.height);
-        });
+        buildings.forEach(b => { if (pointInPolygon(lat, lng, b.pts)) maxH = Math.max(maxH, buildingHeightM(b)); });
         return maxH;
       }
-      function applyBuildings(pts, elevs) {
-        if (!buildings.length) return elevs;
-        return elevs.map((e, i) => { const bh = pointInBuilding(pts[i].lat, pts[i].lng); return bh > 0 ? (e || 0) + bh : e; });
+      // 線段穿過建築物多邊形的區間（t 為 0~1）。取樣點間距常達數百公尺，
+      // 只看取樣點是否落在建築物內會漏掉小建築物，必須看整條射線有沒有穿過。
+      function segmentPolygonIntervals(aLat, aLng, bLat, bLng, pts) {
+        const dx = bLng - aLng, dy = bLat - aLat;
+        const ts = [0, 1];
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const ex = pts[i][1] - pts[j][1], ey = pts[i][0] - pts[j][0];
+          const den = dx * ey - dy * ex;
+          if (Math.abs(den) < 1e-15) continue;
+          const t = ((pts[j][1] - aLng) * ey - (pts[j][0] - aLat) * ex) / den;
+          const u = ((pts[j][1] - aLng) * dy - (pts[j][0] - aLat) * dx) / den;
+          if (t > 0 && t < 1 && u >= 0 && u <= 1) ts.push(t);
+        }
+        ts.sort((x, y) => x - y);
+        const out = [];
+        for (let k = 0; k < ts.length - 1; k++) {
+          if (ts[k + 1] - ts[k] < 1e-9) continue;
+          const tm = (ts[k] + ts[k + 1]) / 2;
+          if (pointInPolygon(aLat + dy * tm, aLng + dx * tm, pts)) out.push([ts[k], ts[k + 1]]);
+        }
+        return out;
+      }
+      function buildingIntervalsAlong(a, b) {
+        const out = [];
+        buildings.forEach(bd => {
+          const hM = buildingHeightM(bd);
+          if (!hM) return;
+          segmentPolygonIntervals(a.lat, a.lng, b.lat, b.lng, bd.pts).forEach(iv => out.push({ t0: iv[0], t1: iv[1], heightM: hM }));
+        });
+        return out.sort((x, y) => x.t0 - y.t0);
+      }
+      function applyBuildings(pts, elevs, extraHeights) {
+        return elevs.map((e, i) => {
+          const bh = Math.max(pointInBuilding(pts[i].lat, pts[i].lng), (extraHeights && extraHeights[i]) || 0);
+          return bh > 0 ? (e || 0) + bh : e;
+        });
+      }
+      // 圓形／扇形：把每條射線穿過建築物的入口記成遮障點（入口距離＋屋頂高），
+      // drawShadows 會在該距離先計入遮障，不必等取樣點剛好落在建築物內。
+      function computeRayObstructions() {
+        if (!currentRays || !points.length) return;
+        const a = points[0];
+        currentRays.forEach((ray, ri) => {
+          ray.obstructions = [];
+          if (!buildings.length || !ray.pts.length) return;
+          const end = ray.pts[ray.pts.length - 1];
+          const rayLen = end.dist;
+          buildingIntervalsAlong(a, end).forEach(iv => {
+            const entryDist = iv.t0 * rayLen;
+            if (entryDist < 1) return; // A點本身在建築物內時不以入口遮障全向
+            let terrainEntry = groundElevA || 0;
+            if (circleRawElevations) {
+              const stepDist = rayLen / circleStepCount;
+              const f = entryDist / stepDist; // 1 = 第一個取樣點
+              const lo = Math.floor(f), frac = f - lo;
+              const eLo = lo <= 0 ? (groundElevA || 0) : (circleRawElevations[ri * circleStepCount + lo - 1] || 0);
+              const eHi = circleRawElevations[ri * circleStepCount + Math.min(circleStepCount, lo + 1) - 1] || 0;
+              terrainEntry = eLo + (eHi - eLo) * frac;
+            }
+            ray.obstructions.push({ dist: entryDist, topM: terrainEntry + iv.heightM });
+          });
+          ray.obstructions.sort((x, y) => x.dist - y.dist);
+        });
+      }
+      function refreshAfterBuildingsChanged() {
+        if (circleActive && circleElevations) redrawCircle();
+        if (profileElevations && points.length >= 2) calculateProfileData(true);
       }
       document.getElementById('buildingDrawBtn').addEventListener('click', () => {
         const h = parseFloat(document.getElementById('buildingH').value);
         if (!h || h <= 0) { setStatus('請先輸入建築物高', '#d32f2f'); return; }
         drawingBuilding = true; buildingVertices = [];
         document.getElementById('buildingFinishBtn').style.display = 'block';
+        document.getElementById('buildingCancelBtn').style.display = 'block';
         document.getElementById('buildingDrawBtn').style.display = 'none';
         setStatus('建築物繪製中：請在地圖依序點建築物範圍的角點（至少3點）', '#795548');
       });
       document.getElementById('buildingFinishBtn').addEventListener('click', () => {
         if (buildingVertices.length < 3) { setStatus('建築物至少需要3個角點', '#d32f2f'); return; }
         const h = parseFloat(document.getElementById('buildingH').value);
+        if (!h || h <= 0) { setStatus('請先輸入建築物高，再按「完成建築物」', '#d32f2f'); return; }
         buildings.push({ pts: buildingVertices, height: h, unit: document.getElementById('hUnit').value });
         saveBuildings();
         drawingBuilding = false; buildingVertices = []; buildingTempLine = null;
         document.getElementById('buildingFinishBtn').style.display = 'none';
+        document.getElementById('buildingCancelBtn').style.display = 'none';
         document.getElementById('buildingDrawBtn').style.display = 'block';
         renderBuildings();
-        setStatus(`已新增建築物（高 ${h} ${document.getElementById('hUnit').value} AGL），重新分析即可計入遮障`, '#1565c0');
+        setStatus(`已新增建築物（高 ${h} ${document.getElementById('hUnit').value} AGL），已計入現有分析`, '#1565c0');
+        refreshAfterBuildingsChanged();
+      });
+      document.getElementById('buildingCancelBtn').addEventListener('click', () => {
+        drawingBuilding = false; buildingVertices = []; buildingTempLine = null;
+        document.getElementById('buildingFinishBtn').style.display = 'none';
+        document.getElementById('buildingCancelBtn').style.display = 'none';
+        document.getElementById('buildingDrawBtn').style.display = 'block';
+        renderBuildings();
+        setStatus('已取消繪製建築物', '#1565c0');
       });
       document.getElementById('buildingClearBtn').addEventListener('click', () => {
         buildings = []; saveBuildings();
         drawingBuilding = false; buildingVertices = []; buildingTempLine = null;
         document.getElementById('buildingFinishBtn').style.display = 'none';
+        document.getElementById('buildingCancelBtn').style.display = 'none';
         document.getElementById('buildingDrawBtn').style.display = 'block';
         renderBuildings();
         setStatus('已清除所有建築物', '#1565c0');
+        refreshAfterBuildingsChanged();
       });
       renderBuildings();
       map.on('click', (e) => { if (drawingBuilding) { addBuildingVertex(e.latlng); } else addPointLogic(e.latlng); });
@@ -1069,14 +1151,21 @@
         }
         setStatus(sectorBearingMag === null ? '正在掃描圓形範圍地形...' : `正在掃描方位 ${sectorBearingMag.toFixed(0)}°（磁北）±60°扇形地形...`, '#d32f2f');
         fetchElevations(requestPoints, elevs => {
+          circleRawElevations = elevs.slice();
           circleElevations = applyBuildings(requestPoints, elevs);
-          profileElevations = null;
+          profileElevations = null; profileRawElevations = null;
           redrawCircle();
         });
       }
 
       function redrawCircle() {
         if (!circleElevations || !currentRays || !circleActive) return;
+        if (circleRawElevations && circleRawElevations.length === circleElevations.length) {
+          const flatPts = [];
+          currentRays.forEach(ray => ray.pts.forEach(pt => flatPts.push(pt)));
+          if (flatPts.length === circleRawElevations.length) circleElevations = applyBuildings(flatPts, circleRawElevations);
+        }
+        computeRayObstructions();
         const hUnit = document.getElementById('hUnit').value;
         const dUnit = document.getElementById('dUnit').value;
         const searchH = parseFloat(document.getElementById('searchH').value) || 0;
@@ -1192,7 +1281,7 @@
         canvas.addEventListener('pointercancel', end);
       })();
 
-      function calculateProfileData() {
+      function calculateProfileData(silent) {
         if (clickMarker) { mapLayers.removeLayer(clickMarker); clickMarker = null; }
         probeHintDismissed = false;
         const p1 = points[0], p2 = points[1];
@@ -1201,22 +1290,32 @@
         profileTrueBearing = getBearing(p1.lat, p1.lng, p2.lat, p2.lng);
         if (profileLine) mapLayers.removeLayer(profileLine);
         profileLine = L.polyline([p1, p2], { color: '#d32f2f', weight: 3 }).addTo(mapLayers);
-        let requestPoints = [];
-        currentProfileCoords = [];
-        for (let i = 0; i <= 50; i++) {
-          const pt = getDestination(p1.lat, p1.lng, currentTotalDist * (i / 50), profileTrueBearing);
-          requestPoints.push(pt);
-          currentProfileCoords.push(pt);
-        }
+        // 基本51點之外，把AB線穿過建築物的入口／出口也加成剖面點，
+        // 小建築物落在兩取樣點之間時，剖面圖才會出現屋頂高度。
+        const entries = [];
+        for (let i = 0; i <= 50; i++) entries.push({ dist: currentTotalDist * (i / 50), extra: 0 });
+        buildingIntervalsAlong(p1, p2).forEach(iv => {
+          const entryDist = iv.t0 * currentTotalDist, exitDist = iv.t1 * currentTotalDist;
+          if (entryDist > 1) entries.push({ dist: Math.max(0, entryDist - 1), extra: 0 });
+          entries.push({ dist: entryDist, extra: iv.heightM });
+          entries.push({ dist: exitDist, extra: iv.heightM });
+          if (exitDist < currentTotalDist - 1) entries.push({ dist: Math.min(currentTotalDist, exitDist + 1), extra: 0 });
+        });
+        entries.sort((x, y) => x.dist - y.dist);
+        profileDistances = entries.map(e => e.dist);
+        profileExtraHeights = entries.map(e => e.extra);
+        let requestPoints = entries.map(e => getDestination(p1.lat, p1.lng, e.dist, profileTrueBearing));
+        currentProfileCoords = requestPoints.slice();
         setStatus('正在讀取AB連線地形...', '#d32f2f');
         fetchElevations(requestPoints, elevs => {
-          profileElevations = applyBuildings(requestPoints, elevs);
+          profileRawElevations = elevs.slice();
+          profileElevations = applyBuildings(requestPoints, elevs, profileExtraHeights);
           drawProfileChart(profileElevations);
           const dUnit = document.getElementById('dUnit').value;
           const distText = dUnit === 'km' ? (currentTotalDist / 1000).toFixed(2) : (currentTotalDist / 1852).toFixed(2);
           const cBearing = magneticBearing(profileTrueBearing, p1.lat, p1.lng);
           setStatus(`AB分析圖完成：方位 ${cBearing.toFixed(0)}°（磁北），距離 ${distText} ${dUnit}`, '#1565c0');
-          document.getElementById('panelContent').scrollTop = document.getElementById('panelContent').scrollHeight;
+          if (!silent) document.getElementById('panelContent').scrollTop = document.getElementById('panelContent').scrollHeight;
         });
       }
 
@@ -1227,7 +1326,7 @@
         const toH = m => hUnit === 'm' ? m : m * 3.28084;
         const toD = m => dUnit === 'km' ? m / 1000 : m / 1852;
         const terrainData = elevations.map((e, i) => ({
-          x: Number(toD(currentTotalDist * i / 50).toFixed(3)),
+          x: Number(toD(profileDistances.length === elevations.length ? profileDistances[i] : currentTotalDist * i / 50).toFixed(3)),
           y: Number(toH(e || 0).toFixed(1))
         }));
         const absA = getAbsA(hUnit), absB = getAbsB(hUnit);
@@ -1339,8 +1438,19 @@
         let Re = 6371000; if (losMode === 'radar') Re = 6371000 * (4/3);
         
         for(let i=0; i<rayCount; i++) {
-          let max_slope = -Infinity; 
+          let max_slope = -Infinity;
+          const obstructions = rays[i].obstructions || [];
+          let obIdx = 0;
           for(let j=0; j<stepCount; j++) {
+            // 射線在到達此取樣點前穿過的建築物，先以入口距離與屋頂高計入遮障
+            while (obIdx < obstructions.length && obstructions[obIdx].dist < rays[i].pts[j].dist) {
+              const ob = obstructions[obIdx++];
+              let obDrop = 0;
+              if (losMode !== 'straight') { obDrop = hUnit === 'ft' ? ((ob.dist * ob.dist)/(2 * Re) * 3.28084) : ((ob.dist * ob.dist)/(2 * Re)); }
+              const obVal = (hUnit === 'ft' ? ob.topM * 3.28084 : ob.topM) - obDrop;
+              const obSlope = (obVal - absA) / Math.max(ob.dist, 0.001);
+              if (obSlope > max_slope) max_slope = obSlope;
+            }
             let ground_elev = vsElevs[e_idx++];
             let dist = rays[i].pts[j].dist;
             if (dist === 0) dist = 0.001; 
