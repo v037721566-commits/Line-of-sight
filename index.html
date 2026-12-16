@@ -138,7 +138,7 @@
 
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v28（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v29（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -857,7 +857,7 @@
       function drawRangeOutline() {
         const p1 = points[0];
         if (sectorBearingMag === null) {
-          drawRangeOutline();
+          L.circle(p1, { radius: circleRadiusM, color: '#1976d2', weight: 2, dashArray: '6, 6', fill: false, interactive: false }).addTo(mapLayers);
           return;
         }
         const trueC = sectorBearingMag + (p1.lat >= 20 && p1.lat <= 27 && p1.lng >= 118 && p1.lng <= 123 ? -4.9 : 0);
