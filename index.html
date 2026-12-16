@@ -144,7 +144,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <div id="probeHint" style="display:none;text-align:center;color:#6a1b9a;font-size:15px;margin-top:6px;">點地形線可探測點選處高度、距離</div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v36（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v37（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -291,7 +291,7 @@
         document.getElementById(id).addEventListener('change', function() {
           syncUnitLabels();
           if (circleActive && circleElevations) redrawCircle();
-          if (profileElevations && points.length >= 2) drawProfileChart(profileElevations);
+          if (profileElevations && points.length >= 2) drawProfileChart(profileElevations, true);
           else if (analysisMode === 'sector' && cachedElevations) redrawAll();
         });
       });
@@ -455,10 +455,10 @@
         if (color) info.style.color = color;
       }
 
-      function clearAnalysisLayers() {
-        const keep = [markerA, markerB].filter(Boolean);
+      function clearAnalysisLayers(keepProfile) {
+        const keep = [markerA, markerB, ...(keepProfile ? [profileLine, clickMarker] : [])].filter(Boolean);
         mapLayers.eachLayer(layer => { if (!keep.includes(layer)) mapLayers.removeLayer(layer); });
-        syncMarker = null; clickMarker = null;
+        syncMarker = null; if (!keepProfile) clickMarker = null;
       }
 
       function fillCoordInputs(type, latlng) {
@@ -968,7 +968,7 @@
         const hUnit = document.getElementById('hUnit').value;
         const dUnit = document.getElementById('dUnit').value;
         const searchH = parseFloat(document.getElementById('searchH').value) || 0;
-        clearAnalysisLayers();
+        clearAnalysisLayers(!!profileElevations);
         drawRangeOutline();
         const stats = document.getElementById('hideVis').checked ? { visiblePercent: NaN } : drawShadows(currentRays, circleElevations.map(e => e || 0), currentRays.length, circleStepCount, hUnit, searchH, true, document.getElementById('searchHRef').value === 'MSL');
         if (!profileElevations) { document.getElementById('chart-wrapper').classList.remove('show'); hideProbeHint(true); }
@@ -1081,6 +1081,8 @@
       })();
 
       function calculateProfileData() {
+        if (clickMarker) { mapLayers.removeLayer(clickMarker); clickMarker = null; }
+        probeHintDismissed = false;
         const p1 = points[0], p2 = points[1];
         analysisMode = 'profile';
         currentTotalDist = map.distance(p1, p2);
@@ -1106,7 +1108,7 @@
         });
       }
 
-      function drawProfileChart(elevations) {
+      function drawProfileChart(elevations, preserveProbe) {
         if (!elevations || points.length < 2) return;
         const hUnit = document.getElementById('hUnit').value;
         const dUnit = document.getElementById('dUnit').value;
@@ -1119,7 +1121,8 @@
         const absA = getAbsA(hUnit), absB = getAbsB(hUnit);
         chartTerrainData = terrainData;
         chartTerrainHeights = elevations.map(e => Number(toH(e || 0).toFixed(1)));
-        chartClickedIndex = null;
+        const savedProbeIndex = preserveProbe && clickMarker ? chartClickedIndex : null;
+        chartClickedIndex = savedProbeIndex;
         const totalX = Number(toD(currentTotalDist).toFixed(3));
         const cBearing = magneticBearing(profileTrueBearing, points[0].lat, points[0].lng);
         document.getElementById('chart-wrapper').classList.add('show');
@@ -1147,6 +1150,7 @@
             }
           }
         });
+        if (savedProbeIndex !== null) { const info = document.getElementById('info'); const prevText = info.innerText, prevColor = info.style.color; updateChartProbe(savedProbeIndex); info.innerText = prevText; info.style.color = prevColor; }
       }
 
       function calculateTacticalData() {
