@@ -83,13 +83,16 @@
     </div>
 
     <div id="circlePanel">
-      <div>圓形範圍搜索（只需A點）</div>
+      <div>可視區範圍分析（A點為中心）</div>
       <div class="input-row" style="margin-top:10px;">
         <div class="input-group"><span>半徑</span>: <input type="number" id="radiusVal" step="0.1" min="0.1"> <span id="radiusUnit" class="unit-label">nm</span></div>
         <div class="input-group"><span>搜索高度</span>: <input type="number" id="searchH" step="1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="searchHRef" class="ref-select" aria-label="搜索高度基準"><option value="AGL">AGL</option><option value="MSL" selected>MSL</option></select></div>
       </div>
-      <button type="button" id="circleBtn">分析圓形範圍可視區</button>
-      <div class="hint">輸入A點座標（或在地圖點選A點），再輸入半徑與搜索高度即可分析；綠色格紋為該搜索高度可視範圍。</div>
+      <div class="input-row" style="margin-top:8px;">
+        <div class="input-group"><span>指定方位（磁北）</span>: <input type="number" id="sectorBearing" step="1" min="0" max="359" placeholder="空白＝圓形"> <span class="unit-label">°</span></div>
+      </div>
+      <button type="button" id="circleBtn">開始分析</button>
+      <div class="hint">輸入半徑與搜索高度即可分析；指定方位空白為圓形範圍，輸入方位則只分析該方位±60°扇形。綠色格紋為該搜索高度可視範圍。</div>
     </div>
 
     <div id="coordPanel">
@@ -104,7 +107,7 @@
         <div class="input-group"><span>天線高</span>: <input type="number" id="hB" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hBRef" class="ref-select" aria-label="B點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select></div>
       </div>
       <div class="ground-row"><span id="groundBInfo" class="ground-info">地形高：—</span></div>
-      <button type="button" id="startBtn">開始分析</button>
+      <button type="button" id="startBtn">顯示地形剖面</button>
     </div>
 
     <div id="coordDbPanel" style="margin-top:14px;">
@@ -132,7 +135,7 @@
     </div>
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v22（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v23（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -167,7 +170,7 @@
       
       let dynamicRayCount = 31, dynamicStepCount = 50;
       let analysisMode = null; // 'sector' | 'circle'
-      let circleRadiusM = 0, circleRayCount = 120, circleStepCount = 30;
+      let circleRadiusM = 0, circleRayCount = 120, circleStepCount = 30, circleActive = false, sectorBearingMag = null;
       let isAnalyzing = false, analysisSeq = 0, pointSeq = 0;
       let profileLine = null, profileTrueBearing = 0;
 
@@ -175,8 +178,8 @@
         isAnalyzing = on;
         const startBtn = document.getElementById('startBtn');
         const circleBtn = document.getElementById('circleBtn');
-        startBtn.innerText = on ? '停止分析' : '開始分析';
-        circleBtn.innerText = on ? '停止分析' : '分析圓形範圍可視區';
+        startBtn.innerText = on ? '停止分析' : '顯示地形剖面';
+        circleBtn.innerText = on ? '停止分析' : '開始分析';
         startBtn.classList.toggle('analyzing', on);
         circleBtn.classList.toggle('analyzing', on);
       }
@@ -265,8 +268,8 @@
       redrawTriggers.forEach(id => {
         document.getElementById(id).addEventListener('change', function() {
           syncUnitLabels();
-          if (analysisMode === 'circle' && circleElevations) redrawCircle();
-          else if (analysisMode === 'profile' && profileElevations) drawProfileChart(profileElevations);
+          if (circleActive && circleElevations) redrawCircle();
+          if (profileElevations && points.length >= 2) drawProfileChart(profileElevations);
           else if (analysisMode === 'sector' && cachedElevations) redrawAll();
         });
       });
@@ -276,8 +279,7 @@
       });
       document.getElementById('startBtn').addEventListener('click', () => {
         if (isAnalyzing) stopAnalysis();
-        else if (points.length >= 2 && analysisMode === 'circle' && circleElevations) calculateProfileData();
-        else startSectorAnalysis();
+        else startProfileAnalysis();
       });
       document.getElementById('settingsBtn').addEventListener('click', () => {
         const panel = document.getElementById('settingsPanel');
@@ -470,7 +472,7 @@
         if (points.length === 0) { clearCoordInputs('A'); setStatus('A點尚未標記', '#d32f2f'); return; }
         if (markerA) { mapLayers.removeLayer(markerA); markerA = null; }
         hideChart();
-        cachedElevations = null; circleElevations = null; profileElevations = null; currentRays = null; analysisMode = null; circleRadiusM = 0;
+        cachedElevations = null; circleElevations = null; profileElevations = null; currentRays = null; analysisMode = null; circleRadiusM = 0; circleActive = false; sectorBearingMag = null;
         clearAnalysisLayers();
         if (points.length >= 2) {
           // B點遞補為A點
@@ -516,10 +518,14 @@
             updateGroundInfo();
             isFetchingPoint = false;
             if (afterApply) { afterApply(); return; }
-            if (points.length === 1) setStatus('已標記起點A，可標記B點後按「開始分析」，或做圓形分析', '#1565c0');
+            if (points.length === 1) setStatus('已標記起點A，可做可視區範圍分析，或標記B點後顯示地形剖面', '#1565c0');
             else if (points.length === 2) {
-              if (analysisMode === 'circle' && circleElevations) calculateProfileData();
-              else setStatus('已標記A、B點，請按「開始分析」', '#1565c0');
+              if (circleActive && circleElevations) calculateProfileData();
+              else {
+                const bMag = magneticBearing(getBearing(points[0].lat, points[0].lng, points[1].lat, points[1].lng), points[0].lat, points[0].lng);
+                document.getElementById('sectorBearing').value = Math.round(bMag) % 360;
+                setStatus('已標記A、B點：指定方位已設為B點方位，可按「開始分析」做扇形分析，或按「顯示地形剖面」', '#1565c0');
+              }
             }
         }
 
@@ -644,7 +650,7 @@
         pointSeq++;
         setAnalyzing(false);
         isFetchingPoint = false;
-        points = []; cachedElevations = null; circleElevations = null; profileElevations = null; currentRays = null; analysisMode = null; circleRadiusM = 0; currentTotalDist = 0; currentProfileCoords = []; chartClickedIndex = null;
+        points = []; cachedElevations = null; circleElevations = null; profileElevations = null; currentRays = null; analysisMode = null; circleActive = false; sectorBearingMag = null; document.getElementById('sectorBearing').value = ''; circleRadiusM = 0; currentTotalDist = 0; currentProfileCoords = []; chartClickedIndex = null;
         syncMarker = null; clickMarker = null;
         markerA = null; markerB = null; groundElevA = 0; groundElevB = 0; mapLayers.clearLayers();
         if(chartInstance) { chartInstance.destroy(); chartInstance = null; }
@@ -821,17 +827,17 @@
         addPointLogic(ll, callback);
       }
 
-      function startSectorAnalysis() {
+      function startProfileAnalysis() {
         const ensureB = () => {
-          if (points.length >= 2) { calculateTacticalData(); return; }
+          if (points.length >= 2) { calculateProfileData(); return; }
           const llB = getManualCoords('B');
-          if (!llB) { setStatus('請先標記B點，或輸入B點座標後再按「開始分析」', '#d32f2f'); return; }
-          addPointLogic(llB, () => calculateTacticalData());
+          if (!llB) { setStatus('請先標記B點，或輸入B點座標後再按「顯示地形剖面」', '#d32f2f'); return; }
+          if (circleActive && circleElevations) addPointLogic(llB); else addPointLogic(llB, () => calculateProfileData());
         };
         if (points.length >= 1) ensureB();
         else {
           const llA = getManualCoords('A');
-          if (!llA) { setStatus('請先標記A點，或輸入A、B點座標後再按「開始分析」', '#d32f2f'); return; }
+          if (!llA) { setStatus('請先標記A點，或輸入A、B點座標後再按「顯示地形剖面」', '#d32f2f'); return; }
           map.flyTo(llA, 12);
           addPointLogic(llA, ensureB);
         }
@@ -853,6 +859,9 @@
         circleRadiusM = dUnit === 'km' ? radiusVal * 1000 : radiusVal * 1852;
         circleStepCount = Math.max(30, Math.min(140, Math.ceil(circleRadiusM / 1000)));
         analysisMode = 'circle';
+        circleActive = true;
+        const bearingRaw = document.getElementById('sectorBearing').value.trim();
+        sectorBearingMag = bearingRaw === '' ? null : ((parseFloat(bearingRaw) % 360) + 360) % 360;
         currentTotalDist = circleRadiusM;
         chartClickedIndex = null;
         clearAnalysisLayers();
@@ -861,8 +870,12 @@
 
         let requestPoints = [];
         currentRays = [];
-        for (let i = 0; i < circleRayCount; i++) {
-          const angle = i * (360 / circleRayCount);
+        const sectorTrue = sectorBearingMag === null ? null : sectorBearingMag + (p1.lat >= 20 && p1.lat <= 27 && p1.lng >= 118 && p1.lng <= 123 ? -4.9 : 0);
+        const rayAngles = sectorTrue === null
+          ? Array.from({ length: circleRayCount }, (_, i) => i * (360 / circleRayCount))
+          : Array.from({ length: 61 }, (_, i) => sectorTrue - 60 + i * 2);
+        for (let i = 0; i < rayAngles.length; i++) {
+          const angle = rayAngles[i];
           let rayData = { angle: angle, pts: [] };
           for (let j = 1; j <= circleStepCount; j++) {
             const dist = circleRadiusM * (j / circleStepCount);
@@ -872,7 +885,7 @@
           }
           currentRays.push(rayData);
         }
-        setStatus('正在掃描圓形範圍地形...', '#d32f2f');
+        setStatus(sectorBearingMag === null ? '正在掃描圓形範圍地形...' : `正在掃描方位 ${sectorBearingMag.toFixed(0)}°（磁北）±60°扇形地形...`, '#d32f2f');
         fetchElevations(requestPoints, elevs => {
           circleElevations = elevs;
           profileElevations = null;
@@ -881,18 +894,25 @@
       }
 
       function redrawCircle() {
-        if (!circleElevations || !currentRays || analysisMode !== 'circle') return;
+        if (!circleElevations || !currentRays || !circleActive) return;
         const hUnit = document.getElementById('hUnit').value;
         const dUnit = document.getElementById('dUnit').value;
         const searchH = parseFloat(document.getElementById('searchH').value) || 0;
         clearAnalysisLayers();
         L.circle(points[0], { radius: circleRadiusM, color: '#1976d2', weight: 2, dashArray: '6, 6', fill: false, interactive: false }).addTo(mapLayers);
-        const stats = drawShadows(currentRays, circleElevations.map(e => e || 0), circleRayCount, circleStepCount, hUnit, searchH, true, document.getElementById('searchHRef').value === 'MSL');
-        document.getElementById('chart-wrapper').classList.remove('show');
+        if (sectorBearingMag !== null) {
+          const trueC = sectorBearingMag + (points[0].lat >= 20 && points[0].lat <= 27 && points[0].lng >= 118 && points[0].lng <= 123 ? -4.9 : 0);
+          [-60, 60].forEach(off => {
+            const end = getDestination(points[0].lat, points[0].lng, circleRadiusM, trueC + off);
+            L.polyline([points[0], end], { color: '#1976d2', weight: 2, dashArray: '6, 6', interactive: false }).addTo(mapLayers);
+          });
+        }
+        const stats = drawShadows(currentRays, circleElevations.map(e => e || 0), currentRays.length, circleStepCount, hUnit, searchH, true, document.getElementById('searchHRef').value === 'MSL');
+        if (!profileElevations) document.getElementById('chart-wrapper').classList.remove('show');
         const radiusText = dUnit === 'km' ? (circleRadiusM / 1000).toFixed(2) : (circleRadiusM / 1852).toFixed(2);
         const zeroPct = circleElevations.length ? circleElevations.filter(e => !e).length / circleElevations.length * 100 : 0;
         const warn = zeroPct > 90 ? '（警告：地形資料多為0，可能未取得，請重新分析）' : '';
-        setStatus(`圓形分析完成：半徑 ${radiusText} ${dUnit}，搜索高度 ${searchH} ${hUnit} ${document.getElementById('searchHRef').value}，A點高度 ${getAbsA(hUnit).toFixed(0)} ${hUnit} MSL，可視比例約 ${stats.visiblePercent.toFixed(0)}%${warn}，點選B點可看AB地形分析圖`, '#1565c0');
+        setStatus(`${sectorBearingMag === null ? '圓形' : `扇形（方位 ${sectorBearingMag.toFixed(0)}°磁北 ±60°）`}分析完成：半徑 ${radiusText} ${dUnit}，搜索高度 ${searchH} ${hUnit} ${document.getElementById('searchHRef').value}，A點高度 ${getAbsA(hUnit).toFixed(0)} ${hUnit} MSL，可視比例約 ${stats.visiblePercent.toFixed(0)}%${warn}，點選B點可看AB地形分析圖`, '#1565c0');
       }
 
 
@@ -918,7 +938,13 @@
           if (ds.label === '圖表點擊探測') ds.data = [{ x: 0, y: chartInstance.data.datasets[1].data[0].y }, { x: pt.x, y: pt.y }];
         });
         chartInstance.update('none');
-        setStatus(`探測點：距A點水平距離 ${pt.x.toFixed(2)} ${dUnit}，地形高 ${height.toFixed(1)} ${hUnit} MSL`, '#6a1b9a');
+        const coord = currentProfileCoords[index];
+        if (coord) {
+          if (clickMarker) clickMarker.setLatLng(coord);
+          else clickMarker = L.circleMarker(coord, { radius: 7, color: '#6a1b9a', weight: 3, fillColor: '#ce93d8', fillOpacity: 0.9, interactive: false }).addTo(mapLayers);
+        }
+        const bMag = points.length ? magneticBearing(profileTrueBearing, points[0].lat, points[0].lng) : 0;
+        setStatus(`探測點：方位 ${bMag.toFixed(0)}°（磁北），距A點水平距離 ${pt.x.toFixed(2)} ${dUnit}，地形高 ${height.toFixed(1)} ${hUnit} MSL`, '#6a1b9a');
       }
 
       (function setupChartProbe() {
