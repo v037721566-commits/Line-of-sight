@@ -81,7 +81,7 @@
       <div class="input-row" style="margin-bottom:0;">
         <div class="input-group"><span>座標格式</span>: <select id="coordFormat"><option value="DD">度 (DD)</option><option value="DDM" selected>度分 (DDM)</option><option value="DMS">度分秒 (DMS)</option></select></div>
         <div class="input-group"><span>高度單位</span>: <select id="hUnit"><option value="m">公尺 (m)</option><option value="ft" selected>英呎 (ft)</option></select></div>
-        <div class="input-group"><span>距離單位</span>: <select id="dUnit"><option value="km">公里 (km)</option><option value="nm" selected>海浬 (nm)</option></select></div>
+        <div class="input-group"><span>距離單位</span>: <select id="dUnit"><option value="km">公里 (km)</option><option value="nm" selected>浬 (nm)</option></select></div>
         <div class="input-group"><span>模式</span>: <select id="losMode"><option value="radar" selected>雷達 (4/3R折射)</option><option value="visual">肉眼 (標準曲率)</option><option value="straight">直線 (無曲率)</option></select></div>
         <div class="input-group"><span>取樣密度</span>: <select id="samplingDensity"><option value="coarse">粗（快）</option><option value="standard" selected>標準</option><option value="fine">細（精）</option></select> <button type="button" id="samplingInfoBtn" aria-label="取樣說明" style="width:28px;height:28px;border-radius:50%;border:2px solid #1976d2;background:white;color:#1976d2;font-weight:bold;font-style:italic;padding:0;">i</button></div>
       </div>
@@ -104,6 +104,18 @@
       </div>
       <button type="button" id="circleBtn">開始分析</button>
       <div class="hint">輸入半徑與搜索高度即可分析；指定方位空白為圓形範圍，輸入方位則只分析該方位±60°扇形。綠色格紋為該搜索高度可視範圍。</div>
+    </div>
+    <div id="buildingPanel" style="margin-top:12px;">
+      <div>建築物（計入可視遮障）</div>
+      <div class="input-row" style="margin-top:8px;">
+        <div class="input-group"><span>建築物高</span>: <input type="number" id="buildingH" step="1" min="1" placeholder="高度"> <span class="unit-label hUnitLabel">ft</span> <span class="unit-label">AGL</span></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button type="button" id="buildingDrawBtn" style="flex:1;background:#795548;">繪製建築物</button>
+        <button type="button" id="buildingFinishBtn" style="flex:1;background:#4caf50;display:none;">完成建築物</button>
+        <button type="button" id="buildingClearBtn" style="flex:1;background:#90a4ae;">清除建築物</button>
+      </div>
+      <div class="hint" id="buildingHint">按「繪製建築物」後在地圖依序點建築物範圍的角點（至少3點），再按「完成建築物」。建築物高度以離地高計，會加入可視範圍與地形剖面計算，並存手機本機。</div>
     </div>
 
     <div id="coordPanel">
@@ -146,7 +158,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <div id="probeHint" style="display:none;text-align:center;color:#6a1b9a;font-size:15px;margin-top:6px;">點地形線可探測點選處高度、距離</div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v40（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v41（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -473,7 +485,72 @@
         return L.latLng(lat, lng);
       }
 
-      map.on('click', (e) => addPointLogic(e.latlng));
+
+      // 自行繪製建築物：多邊形範圍 + 離地高，計入遮障
+      let buildings = [];
+      try { buildings = JSON.parse(localStorage.getItem('losBuildings')) || []; } catch (e) {}
+      let buildingLayers = L.layerGroup().addTo(map);
+      let drawingBuilding = false, buildingVertices = [], buildingTempLine = null;
+      function saveBuildings() { try { localStorage.setItem('losBuildings', JSON.stringify(buildings)); } catch (e) {} }
+      function renderBuildings() {
+        buildingLayers.clearLayers();
+        buildings.forEach(b => {
+          L.polygon(b.pts, { color: '#795548', weight: 2, fillColor: '#a1887f', fillOpacity: 0.55 }).addTo(buildingLayers)
+            .bindTooltip(`建築物高 ${b.height} ${b.unit} AGL`, { permanent: false, direction: 'top' });
+        });
+        document.getElementById('buildingHint').innerText = buildings.length ? `目前有 ${buildings.length} 棟建築物，會加入可視範圍與地形剖面計算。按「繪製建築物」可再新增。` : '按「繪製建築物」後在地圖依序點建築物範圍的角點（至少3點），再按「完成建築物」。建築物高度以離地高計，會加入可視範圍與地形剖面計算，並存手機本機。';
+      }
+      function addBuildingVertex(latlng) {
+        buildingVertices.push([latlng.lat, latlng.lng]);
+        if (buildingTempLine) buildingLayers.removeLayer(buildingTempLine);
+        buildingTempLine = L.polygon(buildingVertices, { color: '#d32f2f', weight: 2, dashArray: '6,6', fillColor: '#ef9a9a', fillOpacity: 0.4 }).addTo(buildingLayers);
+        setStatus(`建築物繪製中：已點 ${buildingVertices.length} 個角點，點完按「完成建築物」`, '#795548');
+      }
+      function pointInBuilding(lat, lng) {
+        let maxH = 0;
+        buildings.forEach(b => {
+          let inside = false;
+          for (let i = 0, j = b.pts.length - 1; i < b.pts.length; j = i++) {
+            const yi = b.pts[i][0], xi = b.pts[i][1], yj = b.pts[j][0], xj = b.pts[j][1];
+            if (((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi)) inside = !inside;
+          }
+          if (inside) maxH = Math.max(maxH, b.unit === 'ft' ? b.height / 3.28084 : b.height);
+        });
+        return maxH;
+      }
+      function applyBuildings(pts, elevs) {
+        if (!buildings.length) return elevs;
+        return elevs.map((e, i) => { const bh = pointInBuilding(pts[i].lat, pts[i].lng); return bh > 0 ? (e || 0) + bh : e; });
+      }
+      document.getElementById('buildingDrawBtn').addEventListener('click', () => {
+        const h = parseFloat(document.getElementById('buildingH').value);
+        if (!h || h <= 0) { setStatus('請先輸入建築物高', '#d32f2f'); return; }
+        drawingBuilding = true; buildingVertices = [];
+        document.getElementById('buildingFinishBtn').style.display = 'block';
+        document.getElementById('buildingDrawBtn').style.display = 'none';
+        setStatus('建築物繪製中：請在地圖依序點建築物範圍的角點（至少3點）', '#795548');
+      });
+      document.getElementById('buildingFinishBtn').addEventListener('click', () => {
+        if (buildingVertices.length < 3) { setStatus('建築物至少需要3個角點', '#d32f2f'); return; }
+        const h = parseFloat(document.getElementById('buildingH').value);
+        buildings.push({ pts: buildingVertices, height: h, unit: document.getElementById('hUnit').value });
+        saveBuildings();
+        drawingBuilding = false; buildingVertices = []; buildingTempLine = null;
+        document.getElementById('buildingFinishBtn').style.display = 'none';
+        document.getElementById('buildingDrawBtn').style.display = 'block';
+        renderBuildings();
+        setStatus(`已新增建築物（高 ${h} ${document.getElementById('hUnit').value} AGL），重新分析即可計入遮障`, '#1565c0');
+      });
+      document.getElementById('buildingClearBtn').addEventListener('click', () => {
+        buildings = []; saveBuildings();
+        drawingBuilding = false; buildingVertices = []; buildingTempLine = null;
+        document.getElementById('buildingFinishBtn').style.display = 'none';
+        document.getElementById('buildingDrawBtn').style.display = 'block';
+        renderBuildings();
+        setStatus('已清除所有建築物', '#1565c0');
+      });
+      renderBuildings();
+      map.on('click', (e) => { if (drawingBuilding) { addBuildingVertex(e.latlng); } else addPointLogic(e.latlng); });
 
       function setStatus(text, color) {
         const info = document.getElementById('info');
@@ -992,7 +1069,7 @@
         }
         setStatus(sectorBearingMag === null ? '正在掃描圓形範圍地形...' : `正在掃描方位 ${sectorBearingMag.toFixed(0)}°（磁北）±60°扇形地形...`, '#d32f2f');
         fetchElevations(requestPoints, elevs => {
-          circleElevations = elevs;
+          circleElevations = applyBuildings(requestPoints, elevs);
           profileElevations = null;
           redrawCircle();
         });
@@ -1133,8 +1210,8 @@
         }
         setStatus('正在讀取AB連線地形...', '#d32f2f');
         fetchElevations(requestPoints, elevs => {
-          profileElevations = elevs;
-          drawProfileChart(elevs);
+          profileElevations = applyBuildings(requestPoints, elevs);
+          drawProfileChart(profileElevations);
           const dUnit = document.getElementById('dUnit').value;
           const distText = dUnit === 'km' ? (currentTotalDist / 1000).toFixed(2) : (currentTotalDist / 1852).toFixed(2);
           const cBearing = magneticBearing(profileTrueBearing, p1.lat, p1.lng);
