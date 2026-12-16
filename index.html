@@ -43,6 +43,10 @@
     #circleBtn { background: #1976d2; }
     #startBtn { background: #2e7d32; }
     button.analyzing { background: #d32f2f !important; }
+    .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+    .btn-row button { flex: 1; width: auto; margin: 0; padding: 11px 2px; font-size: 17px; white-space: nowrap; }
+    .save-row input { flex: 2; min-width: 0; width: auto; }
+    .save-row button { flex: 1; width: auto; margin: 0; padding: 11px 2px; font-size: 17px; white-space: nowrap; }
     #chart-wrapper { position: relative; height: 230px; width: 100%; margin-top: 8px; display: none; }
     #chart-wrapper.show { display: block; }
     .antenna-row { margin: 6px 0 10px; }
@@ -106,13 +110,13 @@
         <div class="input-group"><span>天線高</span>: <input type="number" id="hA" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hARef" class="ref-select" aria-label="A點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select></div>
       </div>
       <div class="ground-row"><span id="groundAInfo" class="ground-info">地形高：—</span></div>
-      <div style="display:flex;gap:8px;margin-top:8px;">
+      <div class="btn-row">
         <button type="button" id="addABtn" style="flex:1;background:#2196f3;">標記</button>
         <button type="button" id="clearABtn" style="flex:1;background:#90a4ae;">清除</button>
         <button type="button" id="dbSaveToggleA" style="flex:1;background:#546e7a;">存入常用</button>
       </div>
-      <div id="dbSaveRowA" style="display:none;gap:8px;margin-top:8px;">
-        <input type="text" id="dbNameA" placeholder="名稱" style="flex:1;min-width:0;">
+      <div id="dbSaveRowA" class="save-row" style="display:none;gap:8px;margin-top:8px;">
+        <input type="text" id="dbNameA" placeholder="名稱">
         <button type="button" id="dbSaveA" style="background:#2196f3;">存入</button>
       </div>
       <hr class="ab-divider">
@@ -121,24 +125,25 @@
         <div class="input-group"><span>天線高</span>: <input type="number" id="hB" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hBRef" class="ref-select" aria-label="B點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select></div>
       </div>
       <div class="ground-row"><span id="groundBInfo" class="ground-info">地形高：—</span></div>
-      <div style="display:flex;gap:8px;margin-top:8px;">
+      <div class="btn-row">
         <button type="button" id="addBBtn" style="flex:1;background:#ff9800;">標記</button>
         <button type="button" id="clearBBtn" style="flex:1;background:#90a4ae;">清除</button>
         <button type="button" id="dbSaveToggleB" style="flex:1;background:#546e7a;">存入常用</button>
       </div>
-      <div id="dbSaveRowB" style="display:none;gap:8px;margin-top:8px;">
-        <input type="text" id="dbNameB" placeholder="名稱" style="flex:1;min-width:0;">
+      <div id="dbSaveRowB" class="save-row" style="display:none;gap:8px;margin-top:8px;">
+        <input type="text" id="dbNameB" placeholder="名稱">
         <button type="button" id="dbSaveB" style="background:#ff9800;">存入</button>
       </div>
+      <hr class="ab-divider">
       <div style="display:flex;align-items:center;gap:12px;margin-top:10px;">
-        <button type="button" id="startBtn" style="flex:1;margin-top:0;">顯示地形剖面</button>
-        <label style="white-space:nowrap;"><input type="checkbox" id="hideVis" style="width:20px;height:20px;vertical-align:middle;"> 隱藏可視分析</label>
+        <button type="button" id="startBtn" style="flex:1;width:auto;margin:0;padding:11px 2px;font-size:17px;white-space:nowrap;">顯示地形剖面</button>
+        <label style="white-space:nowrap;font-size:16px;"><input type="checkbox" id="hideVis" style="width:20px;height:20px;vertical-align:middle;"> 隱藏可視分析</label>
       </div>
     </div>
 
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v30（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v31（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -323,13 +328,18 @@
         ['A', 'B'].forEach(t => {
           document.getElementById('dbLoadBtn' + t).addEventListener('click', () => {
             const sel = document.getElementById('dbSelect' + t);
+            if (sel.style.display === 'none' && !coordDb.length) {
+              setStatus('尚無常用座標，請先標記後按「存入常用」，或在設定匯入常用', '#d32f2f');
+              return;
+            }
             sel.style.display = sel.style.display === 'none' ? '' : 'none';
-            if (sel.style.display !== 'none') sel.focus();
+            if (sel.style.display !== 'none') { sel.value = ''; sel.focus(); }
           });
           document.getElementById('dbSelect' + t).addEventListener('change', e => {
             if (e.target.value === '' || !coordDb[+e.target.value]) return;
             const c = coordDb[+e.target.value];
             fillCoordInputs(t, L.latLng(c.lat, c.lng));
+            e.target.value = '';
             e.target.style.display = 'none';
             setStatus(`已填入${t}點座標：${c.name}，按「標記」標定`, '#1565c0');
           });
