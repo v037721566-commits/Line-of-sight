@@ -143,7 +143,7 @@
 
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v32（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v33（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -338,10 +338,16 @@
           document.getElementById('dbSelect' + t).addEventListener('change', e => {
             if (e.target.value === '' || !coordDb[+e.target.value]) return;
             const c = coordDb[+e.target.value];
-            fillCoordInputs(t, L.latLng(c.lat, c.lng));
+            const ll = L.latLng(c.lat, c.lng);
+            fillCoordInputs(t, ll);
             e.target.value = '';
             e.target.style.display = 'none';
-            setStatus(`已填入${t}點座標：${c.name}，按「標記」標定`, '#1565c0');
+            const idx = t === 'A' ? 0 : 1;
+            if (t === 'B' && points.length === 0) { setStatus('請先標記A點', '#d32f2f'); return; }
+            map.panTo(ll);
+            if (points[idx]) replacePoint(t, ll);
+            else addPointLogic(ll);
+            setStatus(`已載入並標記${t}點：${c.name}`, '#1565c0');
           });
         });
         try { dbRender(); } catch (e) {}
@@ -866,6 +872,7 @@
           setStatus('請輸入正確的半徑與搜索高度', '#d32f2f');
           return;
         }
+        document.getElementById('hideVis').checked = false;
         setStatus('正在啟動可視區範圍分析...', '#d32f2f');
         ensurePointA(() => calculateCircleData(radiusVal));
       }
