@@ -143,7 +143,7 @@
 
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v33（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v34（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -180,6 +180,17 @@
       let analysisMode = null; // 'sector' | 'circle'
       let circleRadiusM = 0, circleRayCount = 120, circleStepCount = 30, circleActive = false, sectorBearingMag = null;
       let isAnalyzing = false, analysisSeq = 0, pointSeq = 0;
+      let pendingPointCallbacks = [];
+      let pendingElevTokens = new Set();
+      function pointElevPending() { return isFetchingPoint || pendingElevTokens.size > 0; }
+      function whenPointReady(cb) {
+        if (pointElevPending()) { pendingPointCallbacks.push(cb); setStatus('正在取得新點地形高，取得後自動開始分析...', '#d32f2f'); }
+        else cb();
+      }
+      function flushPointCallbacks() {
+        if (pointElevPending()) return;
+        const cbs = pendingPointCallbacks; pendingPointCallbacks = []; cbs.forEach(cb => cb());
+      }
       let profileLine = null, profileTrueBearing = 0;
 
       function setAnalyzing(on) {
@@ -346,6 +357,7 @@
             if (t === 'B' && points.length === 0) { setStatus('請先標記A點', '#d32f2f'); return; }
             map.panTo(ll);
             if (points[idx]) replacePoint(t, ll);
+            else if (isFetchingPoint) pendingPointCallbacks.push(() => { if (points[idx]) replacePoint(t, ll); else addPointLogic(ll); });
             else addPointLogic(ll);
             setStatus(`已載入並標記${t}點：${c.name}`, '#1565c0');
           });
@@ -371,6 +383,7 @@
         stopAnalysis(false);
         const idx = type === 'A' ? 0 : 1;
         const myPointSeq = ++pointSeq;
+        pendingElevTokens.add(myPointSeq);
         hideChart();
         if (type === 'A') { cachedElevations = null; circleElevations = null; profileElevations = null; currentRays = null; analysisMode = null; clearAnalysisLayers(); }
         points[idx] = latlng;
@@ -386,7 +399,8 @@
           .then(elevs => applyReplaced(elevs[0]))
           .catch(() => applyReplaced(0));
         function applyReplaced(elev) {
-          if (myPointSeq !== pointSeq) return;
+          pendingElevTokens.delete(myPointSeq);
+          if (myPointSeq !== pointSeq) { flushPointCallbacks(); return; }
           if (type === 'A') groundElevA = elev; else groundElevB = elev;
           const hUnit = document.getElementById('hUnit').value;
           const val = hUnit === 'm' ? elev.toFixed(1) : (elev * 3.28084).toFixed(1);
@@ -395,6 +409,7 @@
           // 圓形分析後直接修改B點座標：比照新標B點，自動重畫AB分析圖
           if (type === 'B' && circleElevations) calculateProfileData();
           else setStatus(`已更新${type}點座標，地形高 ${val} ${hUnit} MSL`, '#1565c0');
+          flushPointCallbacks();
         }
       }
 
@@ -490,6 +505,8 @@
         stopAnalysis(false);
         pointSeq++;
         isFetchingPoint = false;
+        pendingPointCallbacks = [];
+        pendingElevTokens.clear();
         if (type === 'B') {
           if (points.length < 2) { clearCoordInputs('B'); setStatus('B點尚未標記', '#d32f2f'); return; }
           if (markerB) { mapLayers.removeLayer(markerB); markerB = null; }
@@ -552,7 +569,7 @@
             fillCoordInputs(currentIdx === 0 ? 'A' : 'B', latlng);
             updateGroundInfo();
             isFetchingPoint = false;
-            if (afterApply) { afterApply(); return; }
+            if (afterApply) { afterApply(); flushPointCallbacks(); return; }
             if (points.length === 1) setStatus('已標記起點A，可做可視區範圍分析，或標記B點後顯示地形剖面', '#1565c0');
             else if (points.length === 2) {
               if (circleActive && circleElevations) calculateProfileData();
@@ -562,6 +579,7 @@
                 setStatus('已標記A、B點：指定方位已設為B點方位，可按「開始分析」做扇形分析，或按「顯示地形剖面」', '#1565c0');
               }
             }
+            flushPointCallbacks();
         }
 
         elevationsFromTiles([latlng], () => myPointSeq !== pointSeq)
@@ -672,6 +690,8 @@
         pointSeq++;
         setAnalyzing(false);
         isFetchingPoint = false;
+        pendingPointCallbacks = [];
+        pendingElevTokens.clear();
         points = []; cachedElevations = null; circleElevations = null; profileElevations = null; currentRays = null; analysisMode = null; circleActive = false; sectorBearingMag = null; document.getElementById('sectorBearing').value = ''; circleRadiusM = 0; currentTotalDist = 0; currentProfileCoords = []; chartClickedIndex = null;
         syncMarker = null; clickMarker = null;
         markerA = null; markerB = null; groundElevA = 0; groundElevB = 0; mapLayers.clearLayers();
@@ -842,6 +862,7 @@
       }
 
       function ensurePointA(callback) {
+        if (pointElevPending()) { pendingPointCallbacks.push(callback); return; }
         if (points.length >= 1) { callback(); return; }
         const ll = getManualCoords('A');
         if (!ll) { setStatus('請先在地圖點選A點，或輸入A點座標', '#d32f2f'); return; }
@@ -850,6 +871,7 @@
       }
 
       function startProfileAnalysis() {
+        if (pointElevPending()) { whenPointReady(() => startProfileAnalysis()); return; }
         const ensureB = () => {
           if (points.length >= 2) { calculateProfileData(); return; }
           const llB = getManualCoords('B');
@@ -874,7 +896,7 @@
         }
         document.getElementById('hideVis').checked = false;
         setStatus('正在啟動可視區範圍分析...', '#d32f2f');
-        ensurePointA(() => calculateCircleData(radiusVal));
+        whenPointReady(() => ensurePointA(() => calculateCircleData(radiusVal)));
       }
 
       function drawRangeOutline() {
