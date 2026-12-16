@@ -143,7 +143,8 @@
 
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v34（地形圖磚來源）</div>
+    <div id="probeHint" style="display:none;text-align:center;color:#6a1b9a;font-size:15px;margin-top:6px;">點地形線可探測點選處高度、距離</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v35（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -173,7 +174,7 @@
       let mapLayers = L.layerGroup().addTo(map);
       let points = [], chartInstance = null, cachedElevations = null, circleElevations = null, profileElevations = null, currentRays = null, currentTotalDist = 0;
       let markerA = null, markerB = null, groundElevA = 0, groundElevB = 0, currentProfileCoords = [], syncMarker = null, isFetchingPoint = false;
-      let clickMarker = null, chartClickedIndex = null, probeDragging = false;
+      let clickMarker = null, chartClickedIndex = null, probeDragging = false, probeHintDismissed = false;
       let chartTerrainData = [], chartTerrainHeights = []; 
       
       let dynamicRayCount = 31, dynamicStepCount = 50;
@@ -405,6 +406,7 @@
           const hUnit = document.getElementById('hUnit').value;
           const val = hUnit === 'm' ? elev.toFixed(1) : (elev * 3.28084).toFixed(1);
           if (marker) marker.setTooltipContent(`${type}點地形高: ${val} ${hUnit} MSL`);
+          if (marker) { marker.openTooltip(); setTimeout(() => { if (marker.isTooltipOpen()) marker.closeTooltip(); }, 2000); }
           updateGroundInfo();
           // 圓形分析後直接修改B點座標：比照新標B點，自動重畫AB分析圖
           if (type === 'B' && circleElevations) calculateProfileData();
@@ -495,6 +497,7 @@
       function hideChart() {
         if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
         document.getElementById('chart-wrapper').classList.remove('show');
+        document.getElementById('probeHint').style.display = 'none';
         if (profileLine) { mapLayers.removeLayer(profileLine); profileLine = null; }
         if (syncMarker) { mapLayers.removeLayer(syncMarker); syncMarker = null; }
         if (clickMarker) { mapLayers.removeLayer(clickMarker); clickMarker = null; }
@@ -565,6 +568,8 @@
             if (currentIdx === 0) groundElevA = elev; else groundElevB = elev;
             let hUnit = document.getElementById('hUnit').value;
             marker.setTooltipContent(`${markerName}地形高: ${hUnit==='m'?elev.toFixed(1):(elev*3.28084).toFixed(1)} ${hUnit} MSL`);
+            marker.openTooltip();
+            setTimeout(() => { if (marker.isTooltipOpen()) marker.closeTooltip(); }, 2000);
             points.push(latlng);
             fillCoordInputs(currentIdx === 0 ? 'A' : 'B', latlng);
             updateGroundInfo();
@@ -1001,6 +1006,10 @@
               draggable: true,
               icon: L.divIcon({ className: '', html: '<div style="width:18px;height:18px;border-radius:50%;background:#ce93d8;border:3px solid #6a1b9a;box-sizing:border-box;"></div>', iconSize: [18, 18], iconAnchor: [9, 9] })
             }).addTo(mapLayers);
+            clickMarker.on('click', () => {
+              probeHintDismissed = true;
+              document.getElementById('probeHint').style.display = 'none';
+            });
             clickMarker.on('dragstart', () => { probeDragging = true; });
             clickMarker.on('drag', () => {
               if (points.length < 2 || !currentProfileCoords.length) return;
@@ -1025,6 +1034,11 @@
               if (chartClickedIndex !== null) updateChartProbe(chartClickedIndex);
             });
           }
+        }
+        if (!probeHintDismissed) {
+          const hint = document.getElementById('probeHint');
+          hint.innerText = '點一下地圖上的探測點可在線上移動探測';
+          hint.style.display = 'block';
         }
         const bMag = points.length ? magneticBearing(profileTrueBearing, points[0].lat, points[0].lng) : 0;
         setStatus(`探測點：方位 ${bMag.toFixed(0)}°（磁北），距A點水平距離 ${pt.x.toFixed(2)} ${dUnit}，地形高 ${height.toFixed(1)} ${hUnit} MSL`, '#6a1b9a');
@@ -1106,6 +1120,11 @@
         const totalX = Number(toD(currentTotalDist).toFixed(3));
         const cBearing = magneticBearing(profileTrueBearing, points[0].lat, points[0].lng);
         document.getElementById('chart-wrapper').classList.add('show');
+        if (!probeHintDismissed) {
+          const hint = document.getElementById('probeHint');
+          hint.innerText = clickMarker ? '點一下地圖上的探測點可在線上移動探測' : '點地形線可探測點選處高度、距離';
+          hint.style.display = 'block';
+        }
         if (chartInstance) chartInstance.destroy();
         chartInstance = new Chart(document.getElementById('elevationChart').getContext('2d'), {
           type: 'line',
@@ -1291,6 +1310,11 @@
         }
 
         document.getElementById('chart-wrapper').classList.add('show');
+        if (!probeHintDismissed) {
+          const hint = document.getElementById('probeHint');
+          hint.innerText = clickMarker ? '點一下地圖上的探測點可在線上移動探測' : '點地形線可探測點選處高度、距離';
+          hint.style.display = 'block';
+        }
         chartTerrainData = terrainData;
         chartTerrainHeights = elevations.map(e => Number((hUnit === 'm' ? (e || 0) : (e || 0) * 3.28084).toFixed(1)));
         if(chartInstance) chartInstance.destroy();
