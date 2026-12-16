@@ -94,7 +94,7 @@
         <div class="input-group"><span>搜索高度</span>: <input type="number" id="searchH" step="1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="searchHRef" class="ref-select" aria-label="搜索高度基準"><option value="AGL">AGL</option><option value="MSL" selected>MSL</option></select></div>
       </div>
       <div class="input-row" style="margin-top:8px;">
-        <div class="input-group"><span>指定方位（磁北）</span>: <input type="number" id="sectorBearing" step="1" min="0" max="359" placeholder="空白＝圓形" style="width:130px;"> <span class="unit-label">°</span></div>
+        <div class="input-group"><span style="white-space:nowrap;">指定方位（磁北）</span>: <input type="number" id="sectorBearing" step="1" min="0" max="359" placeholder="空白＝圓形" style="width:130px;"> <span class="unit-label">°</span></div>
       </div>
       <button type="button" id="circleBtn">開始分析</button>
       <div class="hint">輸入半徑與搜索高度即可分析；指定方位空白為圓形範圍，輸入方位則只分析該方位±60°扇形。綠色格紋為該搜索高度可視範圍。</div>
@@ -138,7 +138,7 @@
 
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v25（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v26（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -848,6 +848,22 @@
         ensurePointA(() => calculateCircleData(radiusVal));
       }
 
+      function drawRangeOutline() {
+        const p1 = points[0];
+        if (sectorBearingMag === null) {
+          drawRangeOutline();
+          return;
+        }
+        const trueC = sectorBearingMag + (p1.lat >= 20 && p1.lat <= 27 && p1.lng >= 118 && p1.lng <= 123 ? -4.9 : 0);
+        const arc = [];
+        for (let a = -60; a <= 60; a += 2) arc.push(getDestination(p1.lat, p1.lng, circleRadiusM, trueC + a));
+        L.polyline(arc, { color: '#1976d2', weight: 2, dashArray: '6, 6', interactive: false }).addTo(mapLayers);
+        [-60, 60].forEach(off => {
+          const end = getDestination(p1.lat, p1.lng, circleRadiusM, trueC + off);
+          L.polyline([p1, end], { color: '#1976d2', weight: 2, dashArray: '6, 6', interactive: false }).addTo(mapLayers);
+        });
+      }
+
       function calculateCircleData(radiusVal) {
         const p1 = points[0];
         const dUnit = document.getElementById('dUnit').value;
@@ -860,7 +876,7 @@
         currentTotalDist = circleRadiusM;
         chartClickedIndex = null;
         clearAnalysisLayers();
-        L.circle(p1, { radius: circleRadiusM, color: '#1976d2', weight: 2, dashArray: '6, 6', fill: false, interactive: false }).addTo(mapLayers);
+        drawRangeOutline();
         map.fitBounds(L.latLng(p1).toBounds(circleRadiusM * 2.2));
 
         let requestPoints = [];
@@ -894,14 +910,7 @@
         const dUnit = document.getElementById('dUnit').value;
         const searchH = parseFloat(document.getElementById('searchH').value) || 0;
         clearAnalysisLayers();
-        L.circle(points[0], { radius: circleRadiusM, color: '#1976d2', weight: 2, dashArray: '6, 6', fill: false, interactive: false }).addTo(mapLayers);
-        if (sectorBearingMag !== null) {
-          const trueC = sectorBearingMag + (points[0].lat >= 20 && points[0].lat <= 27 && points[0].lng >= 118 && points[0].lng <= 123 ? -4.9 : 0);
-          [-60, 60].forEach(off => {
-            const end = getDestination(points[0].lat, points[0].lng, circleRadiusM, trueC + off);
-            L.polyline([points[0], end], { color: '#1976d2', weight: 2, dashArray: '6, 6', interactive: false }).addTo(mapLayers);
-          });
-        }
+        drawRangeOutline();
         const stats = document.getElementById('hideVis').checked ? { visiblePercent: NaN } : drawShadows(currentRays, circleElevations.map(e => e || 0), currentRays.length, circleStepCount, hUnit, searchH, true, document.getElementById('searchHRef').value === 'MSL');
         if (!profileElevations) document.getElementById('chart-wrapper').classList.remove('show');
         const radiusText = dUnit === 'km' ? (circleRadiusM / 1000).toFixed(2) : (circleRadiusM / 1852).toFixed(2);
