@@ -146,7 +146,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <div id="probeHint" style="display:none;text-align:center;color:#6a1b9a;font-size:15px;margin-top:6px;">點地形線可探測點選處高度、距離</div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v38（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v40（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -167,7 +167,7 @@
     }
 
     window.onload = function() {
-      const map = L.map('map').setView([23.6, 120.9], 7);
+      const map = L.map('map', { preferCanvas: true }).setView([23.6, 120.9], 7);
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
         attribution: 'Tiles &copy; Esri | Terrain: AWS Terrain Tiles'
       }).addTo(map);
@@ -286,6 +286,24 @@
       }
 
       updateCoordInputs();
+      document.querySelectorAll('input').forEach(el => el.setAttribute('autocomplete', 'off'));
+      function saveState() {
+        try { sessionStorage.setItem('losState', JSON.stringify({ points: points.map(pt => ({ lat: pt.lat, lng: pt.lng })), radiusVal: document.getElementById('radiusVal').value, searchH: document.getElementById('searchH').value, sectorBearing: document.getElementById('sectorBearing').value, hA: document.getElementById('hA').value, hB: document.getElementById('hB').value })); } catch (e) {}
+      }
+      setInterval(saveState, 2000);
+      window.addEventListener('beforeunload', saveState);
+      try {
+        const st = JSON.parse(sessionStorage.getItem('losState') || 'null');
+        if (st) {
+          if (st.radiusVal) document.getElementById('radiusVal').value = st.radiusVal;
+          if (st.searchH) document.getElementById('searchH').value = st.searchH;
+          if (st.sectorBearing) document.getElementById('sectorBearing').value = st.sectorBearing;
+          if (st.hA !== undefined && st.hA !== '') document.getElementById('hA').value = st.hA;
+          if (st.hB !== undefined && st.hB !== '') document.getElementById('hB').value = st.hB;
+          (st.points || []).forEach(pt => addPointLogic(L.latLng(pt.lat, pt.lng)));
+          if ((st.points || []).length) setStatus('已恢復上次的A／B點與輸入，按開始分析可重新分析', '#1565c0');
+        }
+      } catch (e) {}
       syncUnitLabels();
       document.getElementById('coordFormat').addEventListener('change', updateCoordInputs);
       const redrawTriggers = ['hUnit', 'dUnit', 'losMode', 'hA', 'hB', 'searchH', 'hARef', 'hBRef', 'searchHRef'];
@@ -781,10 +799,16 @@
       }
 
       async function elevationsFromTiles(requestPoints, isCancelled, onProgress) {
-        const lats = requestPoints.map(p => p.lat), lngs = requestPoints.map(p => p.lng);
+        let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+        for (const pt of requestPoints) {
+          if (pt.lat < minLat) minLat = pt.lat;
+          if (pt.lat > maxLat) maxLat = pt.lat;
+          if (pt.lng < minLng) minLng = pt.lng;
+          if (pt.lng > maxLng) maxLng = pt.lng;
+        }
         const spanKm = Math.max(
-          (Math.max(...lats) - Math.min(...lats)) * 111,
-          (Math.max(...lngs) - Math.min(...lngs)) * 111 * Math.cos(lats[0] * Math.PI / 180)
+          (maxLat - minLat) * 111,
+          (maxLng - minLng) * 111 * Math.cos(requestPoints[0].lat * Math.PI / 180)
         );
         let z = spanKm <= 40 ? 13 : spanKm <= 80 ? 12 : spanKm <= 160 ? 11 : 10;
         let groups = new Map();
@@ -981,7 +1005,7 @@
         const searchH = parseFloat(document.getElementById('searchH').value) || 0;
         clearAnalysisLayers(!!profileElevations);
         drawRangeOutline();
-        const stats = document.getElementById('hideVis').checked ? { visiblePercent: NaN } : drawShadows(currentRays, circleElevations.map(e => e || 0), currentRays.length, circleStepCount, hUnit, searchH, true, document.getElementById('searchHRef').value === 'MSL');
+        const stats = document.getElementById('hideVis').checked ? { visiblePercent: NaN } : drawShadows(currentRays, circleElevations.map(e => e || 0), currentRays.length, circleStepCount, hUnit, searchH, sectorBearingMag === null, document.getElementById('searchHRef').value === 'MSL');
         if (!profileElevations) { document.getElementById('chart-wrapper').classList.remove('show'); hideProbeHint(true); }
         const radiusText = dUnit === 'km' ? (circleRadiusM / 1000).toFixed(2) : (circleRadiusM / 1852).toFixed(2);
         const zeroPct = circleElevations.length ? circleElevations.filter(e => !e).length / circleElevations.length * 100 : 0;
@@ -1275,18 +1299,30 @@
             totalCells++;
             if (rays[i].pts[0].visible || rays[next].pts[0].visible) {
               visibleCells++;
-              L.polygon([[points[0].lat, points[0].lng], [rays[i].pts[0].lat, rays[i].pts[0].lng], [rays[next].pts[0].lat, rays[next].pts[0].lng]], { stroke: false, fillColor: 'url(#grid-pattern)', fillOpacity: 1, interactive: false }).addTo(mapLayers);
+              L.polygon([[points[0].lat, points[0].lng], [rays[i].pts[0].lat, rays[i].pts[0].lng], [rays[next].pts[0].lat, rays[next].pts[0].lng]], { stroke: false, fillColor: '#4caf50', fillOpacity: 0.38, interactive: false }).addTo(mapLayers);
             }
           }
+          let runStart = -1;
+          const flushRun = (endIdx) => {
+            if (runStart < 0) return;
+            L.polygon([
+              [rays[i].pts[runStart].lat, rays[i].pts[runStart].lng],
+              [rays[next].pts[runStart].lat, rays[next].pts[runStart].lng],
+              [rays[next].pts[endIdx].lat, rays[next].pts[endIdx].lng],
+              [rays[i].pts[endIdx].lat, rays[i].pts[endIdx].lng]
+            ], { stroke: false, fillColor: '#4caf50', fillOpacity: 0.38, interactive: false }).addTo(mapLayers);
+            runStart = -1;
+          };
           for(let j=0; j<stepCount - 1; j++) {
             totalCells++;
             if (rays[i].pts[j].visible || rays[next].pts[j].visible) {
               visibleCells++;
-              let pA = [rays[i].pts[j].lat, rays[i].pts[j].lng], pB = [rays[next].pts[j].lat, rays[next].pts[j].lng];
-              let pC = [rays[next].pts[j+1].lat, rays[next].pts[j+1].lng], pD = [rays[i].pts[j+1].lat, rays[i].pts[j+1].lng];
-              L.polygon([pA, pB, pC, pD], { stroke: false, fillColor: 'url(#grid-pattern)', fillOpacity: 1, interactive: false }).addTo(mapLayers);
+              if (runStart < 0) runStart = j;
+            } else {
+              flushRun(j);
             }
           }
+          flushRun(stepCount - 1);
         }
         return { visiblePercent: totalCells ? (visibleCells / totalCells * 100) : 0, maxVisibleByRay: maxVisibleByRay };
       }
