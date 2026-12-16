@@ -83,7 +83,9 @@
         <div class="input-group"><span>高度單位</span>: <select id="hUnit"><option value="m">公尺 (m)</option><option value="ft" selected>英呎 (ft)</option></select></div>
         <div class="input-group"><span>距離單位</span>: <select id="dUnit"><option value="km">公里 (km)</option><option value="nm" selected>海浬 (nm)</option></select></div>
         <div class="input-group"><span>模式</span>: <select id="losMode"><option value="radar" selected>雷達 (4/3R折射)</option><option value="visual">肉眼 (標準曲率)</option><option value="straight">直線 (無曲率)</option></select></div>
+        <div class="input-group"><span>取樣密度</span>: <select id="samplingDensity"><option value="coarse">粗（快）</option><option value="standard" selected>標準</option><option value="fine">細（精）</option></select> <button type="button" id="samplingInfoBtn" aria-label="取樣說明" style="width:28px;height:28px;border-radius:50%;border:2px solid #1976d2;background:white;color:#1976d2;font-weight:bold;font-style:italic;padding:0;">i</button></div>
       </div>
+      <div id="samplingInfo" class="hint" style="display:none;background:#e3f2fd;border-radius:6px;padding:8px 10px;margin-top:8px;">取樣密度說明：分析時沿各方位射線取地形高判斷遮障。<br>・粗（快）：圓形每5°一條射線（扇形同）、每約2 km一步，適合大半徑快速概覽，邊界較粗糙，小山頭可能漏掉。<br>・標準（預設）：圓形每3°、扇形每2°一條射線，每約1 km一步，速度與精細度均衡。<br>・細（精）：每1°一條射線、每約0.5 km一步，邊界最貼合地形，但點數約為標準的6倍，大半徑時分析較慢、地形圖磚下載較多。</div>
       <div style="display:flex;gap:8px;margin-top:10px;">
         <button type="button" id="dbExport" style="flex:1;background:#546e7a;">匯出常用</button>
         <button type="button" id="dbImportBtn" style="flex:1;background:#546e7a;">匯入常用</button>
@@ -144,7 +146,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <div id="probeHint" style="display:none;text-align:center;color:#6a1b9a;font-size:15px;margin-top:6px;">點地形線可探測點選處高度、距離</div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v37（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v38（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -307,6 +309,12 @@
       document.getElementById('startBtn').addEventListener('click', () => {
         if (isAnalyzing) stopAnalysis();
         else startProfileAnalysis();
+      });
+      try { const savedDensity = localStorage.getItem('losSampling'); if (savedDensity) document.getElementById('samplingDensity').value = savedDensity; } catch (e) {}
+      document.getElementById('samplingDensity').addEventListener('change', e => { try { localStorage.setItem('losSampling', e.target.value); } catch (err) {} });
+      document.getElementById('samplingInfoBtn').addEventListener('click', () => {
+        const info = document.getElementById('samplingInfo');
+        info.style.display = info.style.display === 'none' ? 'block' : 'none';
       });
       document.getElementById('settingsBtn').addEventListener('click', () => {
         const panel = document.getElementById('settingsPanel');
@@ -927,7 +935,10 @@
         const p1 = points[0];
         const dUnit = document.getElementById('dUnit').value;
         circleRadiusM = dUnit === 'km' ? radiusVal * 1000 : radiusVal * 1852;
-        circleStepCount = Math.max(30, Math.min(140, Math.ceil(circleRadiusM / 1000)));
+        const density = document.getElementById('samplingDensity').value;
+        const densityCfg = { coarse: { circleRays: 72, sectorStep: 5, stepM: 2000, minSteps: 15, maxSteps: 70 }, standard: { circleRays: 120, sectorStep: 2, stepM: 1000, minSteps: 30, maxSteps: 140 }, fine: { circleRays: 360, sectorStep: 1, stepM: 500, minSteps: 60, maxSteps: 280 } }[density] || { circleRays: 120, sectorStep: 2, stepM: 1000, minSteps: 30, maxSteps: 140 };
+        circleRayCount = densityCfg.circleRays;
+        circleStepCount = Math.max(densityCfg.minSteps, Math.min(densityCfg.maxSteps, Math.ceil(circleRadiusM / densityCfg.stepM)));
         analysisMode = 'circle';
         circleActive = true;
         const bearingRaw = document.getElementById('sectorBearing').value.trim();
@@ -943,7 +954,7 @@
         const sectorTrue = sectorBearingMag === null ? null : sectorBearingMag + (p1.lat >= 20 && p1.lat <= 27 && p1.lng >= 118 && p1.lng <= 123 ? -4.9 : 0);
         const rayAngles = sectorTrue === null
           ? Array.from({ length: circleRayCount }, (_, i) => i * (360 / circleRayCount))
-          : Array.from({ length: 61 }, (_, i) => sectorTrue - 60 + i * 2);
+          : Array.from({ length: Math.floor(120 / densityCfg.sectorStep) + 1 }, (_, i) => sectorTrue - 60 + i * densityCfg.sectorStep);
         for (let i = 0; i < rayAngles.length; i++) {
           const angle = rayAngles[i];
           let rayData = { angle: angle, pts: [] };
