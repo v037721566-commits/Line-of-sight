@@ -138,7 +138,7 @@
 
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v26（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v27（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -277,8 +277,13 @@
         });
       });
       document.getElementById('circleBtn').addEventListener('click', () => {
-        if (isAnalyzing) stopAnalysis();
-        else startCircleAnalysis();
+        try {
+          if (isAnalyzing) stopAnalysis();
+          else startCircleAnalysis();
+        } catch (err) {
+          setAnalyzing(false);
+          setStatus('分析啟動失敗：' + err.message, '#d32f2f');
+        }
       });
       document.getElementById('startBtn').addEventListener('click', () => {
         if (isAnalyzing) stopAnalysis();
@@ -845,6 +850,7 @@
           setStatus('請輸入正確的半徑與搜索高度', '#d32f2f');
           return;
         }
+        setStatus('正在啟動可視區範圍分析...', '#d32f2f');
         ensurePointA(() => calculateCircleData(radiusVal));
       }
 
