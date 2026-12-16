@@ -144,7 +144,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <div id="probeHint" style="display:none;text-align:center;color:#6a1b9a;font-size:15px;margin-top:6px;">點地形線可探測點選處高度、距離</div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v35（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v36（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -175,6 +175,8 @@
       let points = [], chartInstance = null, cachedElevations = null, circleElevations = null, profileElevations = null, currentRays = null, currentTotalDist = 0;
       let markerA = null, markerB = null, groundElevA = 0, groundElevB = 0, currentProfileCoords = [], syncMarker = null, isFetchingPoint = false;
       let clickMarker = null, chartClickedIndex = null, probeDragging = false, probeHintDismissed = false;
+      function hideProbeHint(resetDismissed) { document.getElementById('probeHint').style.display = 'none'; if (resetDismissed) probeHintDismissed = false; }
+      function showMarkerTooltip2s(marker) { if (!marker) return; if (marker._tooltipTimer) clearTimeout(marker._tooltipTimer); marker.openTooltip(); marker._tooltipTimer = setTimeout(() => { if (marker.isTooltipOpen()) marker.closeTooltip(); }, 2000); }
       let chartTerrainData = [], chartTerrainHeights = []; 
       
       let dynamicRayCount = 31, dynamicStepCount = 50;
@@ -406,7 +408,7 @@
           const hUnit = document.getElementById('hUnit').value;
           const val = hUnit === 'm' ? elev.toFixed(1) : (elev * 3.28084).toFixed(1);
           if (marker) marker.setTooltipContent(`${type}點地形高: ${val} ${hUnit} MSL`);
-          if (marker) { marker.openTooltip(); setTimeout(() => { if (marker.isTooltipOpen()) marker.closeTooltip(); }, 2000); }
+          showMarkerTooltip2s(marker);
           updateGroundInfo();
           // 圓形分析後直接修改B點座標：比照新標B點，自動重畫AB分析圖
           if (type === 'B' && circleElevations) calculateProfileData();
@@ -497,7 +499,7 @@
       function hideChart() {
         if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
         document.getElementById('chart-wrapper').classList.remove('show');
-        document.getElementById('probeHint').style.display = 'none';
+        hideProbeHint(true);
         if (profileLine) { mapLayers.removeLayer(profileLine); profileLine = null; }
         if (syncMarker) { mapLayers.removeLayer(syncMarker); syncMarker = null; }
         if (clickMarker) { mapLayers.removeLayer(clickMarker); clickMarker = null; }
@@ -558,6 +560,7 @@
         let marker = L.marker(latlng).addTo(mapLayers).bindTooltip(`${markerName}地形高讀取中...`, {permanent: false, direction: currentIdx===0?'right':'left', className: 'elev-tooltip'}).openTooltip();
         marker.on('click', e => {
           if (e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
+          if (marker._tooltipTimer) { clearTimeout(marker._tooltipTimer); marker._tooltipTimer = null; }
           if (marker.isTooltipOpen()) marker.closeTooltip();
           else marker.openTooltip();
         });
@@ -568,8 +571,7 @@
             if (currentIdx === 0) groundElevA = elev; else groundElevB = elev;
             let hUnit = document.getElementById('hUnit').value;
             marker.setTooltipContent(`${markerName}地形高: ${hUnit==='m'?elev.toFixed(1):(elev*3.28084).toFixed(1)} ${hUnit} MSL`);
-            marker.openTooltip();
-            setTimeout(() => { if (marker.isTooltipOpen()) marker.closeTooltip(); }, 2000);
+            showMarkerTooltip2s(marker);
             points.push(latlng);
             fillCoordInputs(currentIdx === 0 ? 'A' : 'B', latlng);
             updateGroundInfo();
@@ -702,6 +704,7 @@
         markerA = null; markerB = null; groundElevA = 0; groundElevB = 0; mapLayers.clearLayers();
         if(chartInstance) { chartInstance.destroy(); chartInstance = null; }
         document.getElementById('chart-wrapper').classList.remove('show');
+        hideProbeHint(true);
         profileLine = null;
         chartTerrainData = []; chartTerrainHeights = [];
         updateGroundInfo();
@@ -968,7 +971,7 @@
         clearAnalysisLayers();
         drawRangeOutline();
         const stats = document.getElementById('hideVis').checked ? { visiblePercent: NaN } : drawShadows(currentRays, circleElevations.map(e => e || 0), currentRays.length, circleStepCount, hUnit, searchH, true, document.getElementById('searchHRef').value === 'MSL');
-        if (!profileElevations) document.getElementById('chart-wrapper').classList.remove('show');
+        if (!profileElevations) { document.getElementById('chart-wrapper').classList.remove('show'); hideProbeHint(true); }
         const radiusText = dUnit === 'km' ? (circleRadiusM / 1000).toFixed(2) : (circleRadiusM / 1852).toFixed(2);
         const zeroPct = circleElevations.length ? circleElevations.filter(e => !e).length / circleElevations.length * 100 : 0;
         const warn = zeroPct > 90 ? '（警告：地形資料多為0，可能未取得，請重新分析）' : '';
