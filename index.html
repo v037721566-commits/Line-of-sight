@@ -80,6 +80,11 @@
         <div class="input-group"><span>距離單位</span>: <select id="dUnit"><option value="km">公里 (km)</option><option value="nm" selected>海浬 (nm)</option></select></div>
         <div class="input-group"><span>模式</span>: <select id="losMode"><option value="radar" selected>雷達 (4/3R折射)</option><option value="visual">肉眼 (標準曲率)</option><option value="straight">直線 (無曲率)</option></select></div>
       </div>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button type="button" id="dbExport" style="flex:1;background:#546e7a;">匯出常用</button>
+        <button type="button" id="dbImportBtn" style="flex:1;background:#546e7a;">匯入常用</button>
+        <input type="file" id="dbImportFile" accept=".json,application/json" hidden>
+      </div>
     </div>
 
     <div id="circlePanel">
@@ -89,7 +94,7 @@
         <div class="input-group"><span>搜索高度</span>: <input type="number" id="searchH" step="1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="searchHRef" class="ref-select" aria-label="搜索高度基準"><option value="AGL">AGL</option><option value="MSL" selected>MSL</option></select></div>
       </div>
       <div class="input-row" style="margin-top:8px;">
-        <div class="input-group"><span>指定方位（磁北）</span>: <input type="number" id="sectorBearing" step="1" min="0" max="359" placeholder="空白＝圓形"> <span class="unit-label">°</span></div>
+        <div class="input-group"><span>指定方位（磁北）</span>: <input type="number" id="sectorBearing" step="1" min="0" max="359" placeholder="空白＝圓形" style="width:130px;"> <span class="unit-label">°</span></div>
       </div>
       <button type="button" id="circleBtn">開始分析</button>
       <div class="hint">輸入半徑與搜索高度即可分析；指定方位空白為圓形範圍，輸入方位則只分析該方位±60°扇形。綠色格紋為該搜索高度可視範圍。</div>
@@ -101,41 +106,39 @@
         <div class="input-group"><span>天線高</span>: <input type="number" id="hA" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hARef" class="ref-select" aria-label="A點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select></div>
       </div>
       <div class="ground-row"><span id="groundAInfo" class="ground-info">地形高：—</span></div>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button type="button" id="addABtn" style="flex:1;background:#2196f3;">標記</button>
+        <button type="button" id="clearABtn" style="flex:1;background:#90a4ae;">清除</button>
+        <button type="button" id="dbSaveToggleA" style="flex:1;background:#546e7a;">存入常用</button>
+      </div>
+      <div id="dbSaveRowA" style="display:none;gap:8px;margin-top:8px;">
+        <input type="text" id="dbNameA" placeholder="名稱" style="flex:1;min-width:0;">
+        <button type="button" id="dbSaveA" style="background:#2196f3;">存入</button>
+      </div>
       <hr class="ab-divider">
       <div id="coordInputsB"></div>
       <div class="input-row antenna-row">
         <div class="input-group"><span>天線高</span>: <input type="number" id="hB" value="0" step="0.1" min="0"> <span class="unit-label hUnitLabel">ft</span> <select id="hBRef" class="ref-select" aria-label="B點天線高基準"><option value="AGL" selected>AGL</option><option value="MSL">MSL</option></select></div>
       </div>
       <div class="ground-row"><span id="groundBInfo" class="ground-info">地形高：—</span></div>
-      <button type="button" id="startBtn">顯示地形剖面</button>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button type="button" id="addBBtn" style="flex:1;background:#ff9800;">標記</button>
+        <button type="button" id="clearBBtn" style="flex:1;background:#90a4ae;">清除</button>
+        <button type="button" id="dbSaveToggleB" style="flex:1;background:#546e7a;">存入常用</button>
+      </div>
+      <div id="dbSaveRowB" style="display:none;gap:8px;margin-top:8px;">
+        <input type="text" id="dbNameB" placeholder="名稱" style="flex:1;min-width:0;">
+        <button type="button" id="dbSaveB" style="background:#ff9800;">存入</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;margin-top:10px;">
+        <button type="button" id="startBtn" style="flex:1;margin-top:0;">顯示地形剖面</button>
+        <label style="white-space:nowrap;"><input type="checkbox" id="hideVis" style="width:20px;height:20px;vertical-align:middle;"> 隱藏可視分析</label>
+      </div>
     </div>
 
-    <div id="coordDbPanel" style="margin-top:14px;">
-      <div style="font-weight:600;">座標資料庫</div>
-      <div class="input-row" style="margin-top:8px;">
-        <div class="input-group" style="flex:1;">名稱: <input type="text" id="dbName" placeholder="例如：花蓮機場" style="width:150px;"></div>
-      </div>
-      <div style="display:flex;gap:8px;margin-top:8px;">
-        <button type="button" id="dbSaveA" style="flex:1;background:#2196f3;">存入A點</button>
-        <button type="button" id="dbSaveB" style="flex:1;background:#ff9800;">存入B點</button>
-      </div>
-      <div class="input-row" style="margin-top:10px;">
-        <div class="input-group" style="flex:1;">常用座標: <select id="dbSelect" style="max-width:220px;"></select></div>
-      </div>
-      <div style="display:flex;gap:8px;margin-top:8px;">
-        <button type="button" id="dbSetA" style="flex:1;background:#2196f3;">設為A點</button>
-        <button type="button" id="dbSetB" style="flex:1;background:#ff9800;">設為B點</button>
-        <button type="button" id="dbDelete" style="flex:1;background:#b03a2e;">刪除</button>
-      </div>
-      <div style="display:flex;gap:8px;margin-top:8px;">
-        <button type="button" id="dbExport" style="flex:1;background:#546e7a;">匯出資料庫</button>
-        <button type="button" id="dbImportBtn" style="flex:1;background:#546e7a;">匯入資料庫</button>
-        <input type="file" id="dbImportFile" accept=".json,application/json" hidden>
-      </div>
-    </div>
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v23（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v24（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -307,15 +310,20 @@
           latA = lat('A'); lngA = lng('A'); latB = lat('B'); lngB = lng('B');
         }
         document.getElementById('coordInputsA').innerHTML =
-          `<div class="coord-head"><span style="color:#1976d2;">A點座標</span><button id="addABtn" class="coord-btn" style="background:#2196f3;">標記A點</button><button id="clearABtn" class="coord-btn" style="background:#90a4ae;">清除A點</button></div>` +
+          `<div class="coord-head"><span style="color:#1976d2;">A點座標</span><span>常用 <select id="dbSelectA" style="max-width:190px;"></select></span></div>` +
           `<div class="coord-row">${latA}</div><div class="coord-row">${lngA}</div>`;
         document.getElementById('coordInputsB').innerHTML =
-          `<div class="coord-head"><span style="color:#f57c00;">B點座標</span><button id="addBBtn" class="coord-btn" style="background:#ff9800;">標記B點</button><button id="clearBBtn" class="coord-btn" style="background:#90a4ae;">清除B點</button></div>` +
+          `<div class="coord-head"><span style="color:#f57c00;">B點座標</span><span>常用 <select id="dbSelectB" style="max-width:190px;"></select></span></div>` +
           `<div class="coord-row">${latB}</div><div class="coord-row">${lngB}</div>`;
-        document.getElementById('addABtn').addEventListener('click', () => handleManual('A'));
-        document.getElementById('addBBtn').addEventListener('click', () => { if (points.length === 0) alert('請先標記A點'); else handleManual('B'); });
-        document.getElementById('clearABtn').addEventListener('click', () => clearPoint('A'));
-        document.getElementById('clearBBtn').addEventListener('click', () => clearPoint('B'));
+        ['A', 'B'].forEach(t => {
+          document.getElementById('dbSelect' + t).addEventListener('change', e => {
+            if (e.target.value === '' || !coordDb[+e.target.value]) return;
+            const c = coordDb[+e.target.value];
+            fillCoordInputs(t, L.latLng(c.lat, c.lng));
+            setStatus(`已填入${t}點座標：${c.name}，按「標記」標定`, '#1565c0');
+          });
+        });
+        if (typeof dbRender === 'function') dbRender();
         if (typeof points !== 'undefined') {
           if (points[0]) fillCoordInputs('A', points[0]);
           if (points[1]) fillCoordInputs('B', points[1]);
@@ -551,72 +559,59 @@
           });
       }
 
-      // 座標資料庫（存手機本機，可匯入/匯出 JSON）
+      // 常用座標（存手機本機，可匯入/匯出 JSON）
       let coordDb = [];
       try { coordDb = JSON.parse(localStorage.getItem('losCoords')) || []; } catch (e) {}
       function dbSave() { try { localStorage.setItem('losCoords', JSON.stringify(coordDb)); } catch (e) { alert('儲存空間不足'); } }
       function dbRender() {
-        const sel = document.getElementById('dbSelect');
-        const cur = sel.value;
-        sel.innerHTML = coordDb.length
-          ? coordDb.map((c, i) => `<option value="${i}">${c.name}（${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}）</option>`).join('')
-          : '<option value="">（無常用座標）</option>';
-        if (cur !== '' && coordDb[+cur]) sel.value = cur;
+        ['A', 'B'].forEach(t => {
+          const sel = document.getElementById('dbSelect' + t);
+          if (!sel) return;
+          const cur = sel.value;
+          sel.innerHTML = '<option value="">（選擇）</option>' + coordDb.map((c, i) => `<option value="${i}">${c.name}</option>`).join('');
+          if (cur !== '' && coordDb[+cur]) sel.value = cur;
+        });
       }
       function dbSavePoint(type) {
         const idx = type === 'A' ? 0 : 1;
         if (!points[idx]) { setStatus(`請先標記${type}點再存入資料庫`, '#d32f2f'); return; }
-        const name = document.getElementById('dbName').value.trim() || `${type}點 ${new Date().toLocaleString('zh-TW')}`;
+        const name = document.getElementById('dbName' + type).value.trim() || `${type}點 ${new Date().toLocaleString('zh-TW')}`;
         const lat = points[idx].lat, lng = points[idx].lng;
         const exist = coordDb.findIndex(c => c.name === name);
         if (exist >= 0) coordDb[exist] = { name, lat, lng };
         else coordDb.push({ name, lat, lng });
         dbSave(); dbRender();
-        document.getElementById('dbSelect').value = String(coordDb.findIndex(c => c.name === name));
-        setStatus(`已存入座標資料庫：${name}`, '#1565c0');
+        setStatus(`已存入常用座標：${name}`, '#1565c0');
       }
-      function dbSetPoint(type) {
-        const sel = document.getElementById('dbSelect');
-        if (sel.value === '' || !coordDb[+sel.value]) { setStatus('座標資料庫尚無座標', '#d32f2f'); return; }
-        const c = coordDb[+sel.value];
-        const latlng = L.latLng(c.lat, c.lng);
-        stopAnalysis(false);
-        if (type === 'A') {
-          pointSeq++; isFetchingPoint = false;
-          points = []; groundElevA = 0; groundElevB = 0;
-          markerA = null; markerB = null;
-          cachedElevations = null; circleElevations = null; profileElevations = null; currentRays = null; analysisMode = null;
-          mapLayers.clearLayers(); hideChart();
-          clearCoordInputs('A'); clearCoordInputs('B'); updateGroundInfo();
-          addPointLogic(latlng);
-        } else {
-          if (points.length === 0) { setStatus('請先標記A點', '#d32f2f'); return; }
-          if (points.length >= 2) clearPoint('B');
-          addPointLogic(latlng);
+      document.getElementById('addABtn').addEventListener('click', () => handleManual('A'));
+      document.getElementById('addBBtn').addEventListener('click', () => { if (points.length === 0) alert('請先標記A點'); else handleManual('B'); });
+      document.getElementById('clearABtn').addEventListener('click', () => clearPoint('A'));
+      document.getElementById('clearBBtn').addEventListener('click', () => clearPoint('B'));
+      ['A', 'B'].forEach(t => {
+        document.getElementById('dbSaveToggle' + t).addEventListener('click', () => {
+          const row = document.getElementById('dbSaveRow' + t);
+          row.style.display = row.style.display === 'flex' ? 'none' : 'flex';
+          if (row.style.display === 'flex') document.getElementById('dbName' + t).focus();
+        });
+      });
+      document.getElementById('hideVis').addEventListener('change', e => {
+        if (e.target.checked && !(circleActive && circleElevations)) {
+          setStatus('尚未分析可視範圍', '#d32f2f');
+          return;
         }
-        map.panTo(latlng);
-      }
+        if (circleActive && circleElevations) redrawCircle();
+      });
       document.getElementById('dbSaveA').addEventListener('click', () => dbSavePoint('A'));
       document.getElementById('dbSaveB').addEventListener('click', () => dbSavePoint('B'));
-      document.getElementById('dbSetA').addEventListener('click', () => dbSetPoint('A'));
-      document.getElementById('dbSetB').addEventListener('click', () => dbSetPoint('B'));
-      document.getElementById('dbDelete').addEventListener('click', () => {
-        const sel = document.getElementById('dbSelect');
-        if (sel.value === '' || !coordDb[+sel.value]) return;
-        const name = coordDb[+sel.value].name;
-        coordDb.splice(+sel.value, 1);
-        dbSave(); dbRender();
-        setStatus(`已刪除座標：${name}`, '#1565c0');
-      });
       document.getElementById('dbExport').addEventListener('click', async () => {
-        if (!coordDb.length) { setStatus('座標資料庫尚無座標可匯出', '#d32f2f'); return; }
+        if (!coordDb.length) { setStatus('常用座標尚無座標可匯出', '#d32f2f'); return; }
         const blob = new Blob([JSON.stringify({ losCoords: 1, coords: coordDb }, null, 2)], { type: 'application/json' });
         try {
-          const f = new File([blob], '座標資料庫.json', { type: 'application/json' });
+          const f = new File([blob], '常用座標.json', { type: 'application/json' });
           if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return; }
         } catch (e) {}
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob); a.download = '座標資料庫.json'; a.click();
+        a.href = URL.createObjectURL(blob); a.download = '常用座標.json'; a.click();
       });
       document.getElementById('dbImportBtn').addEventListener('click', () => document.getElementById('dbImportFile').click());
       document.getElementById('dbImportFile').addEventListener('change', e => {
@@ -636,7 +631,7 @@
               else { coordDb.push({ name, lat: c.lat, lng: c.lng }); added++; }
             });
             dbSave(); dbRender();
-            setStatus(`已匯入座標資料庫，新增 ${added} 筆，共 ${coordDb.length} 筆`, '#1565c0');
+            setStatus(`已匯入常用座標，新增 ${added} 筆，共 ${coordDb.length} 筆`, '#1565c0');
           } catch (err) { alert('匯入失敗：檔案格式不正確'); }
           e.target.value = '';
         };
@@ -907,12 +902,12 @@
             L.polyline([points[0], end], { color: '#1976d2', weight: 2, dashArray: '6, 6', interactive: false }).addTo(mapLayers);
           });
         }
-        const stats = drawShadows(currentRays, circleElevations.map(e => e || 0), currentRays.length, circleStepCount, hUnit, searchH, true, document.getElementById('searchHRef').value === 'MSL');
+        const stats = document.getElementById('hideVis').checked ? { visiblePercent: NaN } : drawShadows(currentRays, circleElevations.map(e => e || 0), currentRays.length, circleStepCount, hUnit, searchH, true, document.getElementById('searchHRef').value === 'MSL');
         if (!profileElevations) document.getElementById('chart-wrapper').classList.remove('show');
         const radiusText = dUnit === 'km' ? (circleRadiusM / 1000).toFixed(2) : (circleRadiusM / 1852).toFixed(2);
         const zeroPct = circleElevations.length ? circleElevations.filter(e => !e).length / circleElevations.length * 100 : 0;
         const warn = zeroPct > 90 ? '（警告：地形資料多為0，可能未取得，請重新分析）' : '';
-        setStatus(`${sectorBearingMag === null ? '圓形' : `扇形（方位 ${sectorBearingMag.toFixed(0)}°磁北 ±60°）`}分析完成：半徑 ${radiusText} ${dUnit}，搜索高度 ${searchH} ${hUnit} ${document.getElementById('searchHRef').value}，A點高度 ${getAbsA(hUnit).toFixed(0)} ${hUnit} MSL，可視比例約 ${stats.visiblePercent.toFixed(0)}%${warn}，點選B點可看AB地形分析圖`, '#1565c0');
+        setStatus(`${sectorBearingMag === null ? '圓形' : `扇形（方位 ${sectorBearingMag.toFixed(0)}°磁北 ±60°）`}分析完成：半徑 ${radiusText} ${dUnit}，搜索高度 ${searchH} ${hUnit} ${document.getElementById('searchHRef').value}，A點高度 ${getAbsA(hUnit).toFixed(0)} ${hUnit} MSL，可視比例約 ${isNaN(stats.visiblePercent) ? '—（已隱藏）' : stats.visiblePercent.toFixed(0) + '%'}${warn}，點選B點可看AB地形分析圖`, '#1565c0');
       }
 
 
