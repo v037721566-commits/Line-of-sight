@@ -1,4 +1,4 @@
-const CACHE='line-of-sight-v27';
+const CACHE='line-of-sight-v28';
 const LOCAL_FILES=['./','./index.html','./manifest.json','./icon.svg'];
 const CDN_FILES=[
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css',

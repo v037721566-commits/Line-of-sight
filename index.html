@@ -138,7 +138,7 @@
 
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v27（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v28（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -282,7 +282,7 @@
           else startCircleAnalysis();
         } catch (err) {
           setAnalyzing(false);
-          setStatus('分析啟動失敗：' + err.message, '#d32f2f');
+          setStatus('分析啟動失敗：' + err.message + ' | ' + (err.stack || '').split('\n').slice(0, 4).join(' / '), '#d32f2f');
         }
       });
       document.getElementById('startBtn').addEventListener('click', () => {
