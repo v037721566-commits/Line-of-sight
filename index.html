@@ -166,7 +166,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <div id="probeHint" style="display:none;text-align:center;color:#6a1b9a;font-size:15px;margin-top:6px;">點地形線可探測點選處高度、距離</div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v54（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v55（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -1365,27 +1365,41 @@
           });
           updateChartProbe(best);
         }
+        let moved = false, horizontal = false;
+        const unlockScroll = () => {
+          const pc = document.getElementById('panelContent');
+          if (pc) pc.style.overflowY = '';
+        };
         canvas.addEventListener('pointerdown', e => {
-          dragging = true;
+          dragging = true; moved = false; horizontal = false;
           startX = e.clientX; startY = e.clientY;
-          probeFromEvent(e);
+          // 先不移動探測點：等確定是點按或左右拖才動，上下滑捲動時探測點不跳走
         });
         canvas.addEventListener('pointermove', e => {
           if (!dragging) return;
-          if (Math.abs(e.clientY - startY) > Math.abs(e.clientX - startX) + 6) { dragging = false; return; }
+          const dx = Math.abs(e.clientX - startX), dy = Math.abs(e.clientY - startY);
+          if (!horizontal) {
+            if (dy > dx + 6) { dragging = false; unlockScroll(); return; }
+            if (dx < 6) return;
+            horizontal = true;
+          }
+          moved = true;
           // 左右拖探測點時鎖住輸入區捲動，畫面不跟著動；上下滑則放行捲動
           const pc = document.getElementById('panelContent');
           if (pc) pc.style.overflowY = 'hidden';
           e.preventDefault();
           probeFromEvent(e);
         });
-        const end = () => {
-          dragging = false;
-          const pc = document.getElementById('panelContent');
-          if (pc) pc.style.overflowY = '';
+        const end = e => {
+          // 點按（幾乎沒移動）才在放開時定探測點；手指拖出圖表外放開也要解鎖捲動
+          if (dragging && !moved && e && e.type === 'pointerup') probeFromEvent(e);
+          dragging = false; moved = false; horizontal = false;
+          unlockScroll();
         };
         canvas.addEventListener('pointerup', end);
         canvas.addEventListener('pointercancel', end);
+        window.addEventListener('pointerup', end);
+        window.addEventListener('pointercancel', end);
       })();
 
       function calculateProfileData(silent) {
