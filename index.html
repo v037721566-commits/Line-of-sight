@@ -91,6 +91,11 @@
         <button type="button" id="dbImportBtn" style="flex:1;background:#546e7a;">匯入常用</button>
         <input type="file" id="dbImportFile" accept=".json,application/json" hidden>
       </div>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button type="button" id="buildingExport" style="flex:1;background:#795548;">匯出建築物</button>
+        <button type="button" id="buildingImportBtn" style="flex:1;background:#795548;">匯入建築物</button>
+        <input type="file" id="buildingImportFile" accept=".json,application/json" hidden>
+      </div>
     </div>
 
     <div id="circlePanel">
@@ -116,7 +121,7 @@
         <button type="button" id="buildingCancelBtn" style="flex:1;background:#e57373;display:none;">取消繪製</button>
         <button type="button" id="buildingClearBtn" style="flex:1;background:#90a4ae;">清除建築物</button>
       </div>
-      <div class="hint" id="buildingHint">按「繪製建築物」後在地圖依序點建築物範圍的角點（至少3點），再按「完成建築物」。建築物高度以離地高計，會加入可視範圍與地形剖面計算，並存手機本機。</div>
+      <div class="hint" id="buildingHint">按「繪製建築物」後在地圖依序點建築物範圍的角點（至少3點），再按「完成建築物」。建築物高度以離地高計，會加入可視範圍與地形剖面計算，並存手機本機，可在「設定」匯出／匯入備份。</div>
     </div>
 
     <div id="coordPanel">
@@ -159,7 +164,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <div id="probeHint" style="display:none;text-align:center;color:#6a1b9a;font-size:15px;margin-top:6px;">點地形線可探測點選處高度、距離</div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v42（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v43（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -500,7 +505,7 @@
           L.polygon(b.pts, { color: '#795548', weight: 2, fillColor: '#a1887f', fillOpacity: 0.55, bubblingMouseEvents: true }).addTo(buildingLayers)
             .bindTooltip(`建築物高 ${b.height} ${b.unit} AGL`, { permanent: false, direction: 'top' });
         });
-        document.getElementById('buildingHint').innerText = buildings.length ? `目前有 ${buildings.length} 棟建築物，會加入可視範圍與地形剖面計算。按「繪製建築物」可再新增。` : '按「繪製建築物」後在地圖依序點建築物範圍的角點（至少3點），再按「完成建築物」。建築物高度以離地高計，會加入可視範圍與地形剖面計算，並存手機本機。';
+        document.getElementById('buildingHint').innerText = buildings.length ? `目前有 ${buildings.length} 棟建築物，會加入可視範圍與地形剖面計算。按「繪製建築物」可再新增；「設定」可匯出／匯入備份。` : '按「繪製建築物」後在地圖依序點建築物範圍的角點（至少3點），再按「完成建築物」。建築物高度以離地高計，會加入可視範圍與地形剖面計算，並存手機本機，可在「設定」匯出／匯入備份。';
       }
       function addBuildingVertex(latlng) {
         buildingVertices.push([latlng.lat, latlng.lng]);
@@ -630,6 +635,48 @@
         renderBuildings();
         setStatus('已清除所有建築物', '#1565c0');
         refreshAfterBuildingsChanged();
+      });
+      // 建築物只存手機本機，清網站資料或換手機就會消失；比照常用座標提供匯出／匯入備份。
+      document.getElementById('buildingExport').addEventListener('click', async () => {
+        if (!buildings.length) { setStatus('尚無建築物可匯出', '#d32f2f'); return; }
+        const blob = new Blob([JSON.stringify({ losBuildings: 1, buildings }, null, 2)], { type: 'application/json' });
+        try {
+          const f = new File([blob], '建築物.json', { type: 'application/json' });
+          if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return; }
+        } catch (e) {}
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = '建築物.json'; a.click();
+      });
+      document.getElementById('buildingImportBtn').addEventListener('click', () => document.getElementById('buildingImportFile').click());
+      document.getElementById('buildingImportFile').addEventListener('change', e => {
+        const f = e.target.files[0]; if (!f) return;
+        const rd = new FileReader();
+        rd.onload = () => {
+          try {
+            const o = JSON.parse(rd.result);
+            const list = Array.isArray(o) ? o : o.buildings;
+            if (!Array.isArray(list)) throw new Error('format');
+            const keyOf = b => JSON.stringify([b.pts, b.height, b.unit]);
+            const seen = new Set(buildings.map(keyOf));
+            let added = 0;
+            list.forEach(b => {
+              if (!b || !Array.isArray(b.pts) || b.pts.length < 3) return;
+              const pts = b.pts.map(p => Array.isArray(p) ? [Number(p[0]), Number(p[1])] : [NaN, NaN]);
+              if (pts.some(p => !isFinite(p[0]) || !isFinite(p[1]) || Math.abs(p[0]) > 90 || Math.abs(p[1]) > 180)) return;
+              const height = Number(b.height);
+              if (!isFinite(height) || height <= 0) return;
+              const item = { pts, height, unit: b.unit === 'm' ? 'm' : 'ft' };
+              const k = keyOf(item);
+              if (seen.has(k)) return;
+              seen.add(k); buildings.push(item); added++;
+            });
+            saveBuildings(); renderBuildings();
+            setStatus(`已匯入建築物，新增 ${added} 棟，共 ${buildings.length} 棟`, '#1565c0');
+            refreshAfterBuildingsChanged();
+          } catch (err) { alert('匯入失敗：檔案格式不正確'); }
+          e.target.value = '';
+        };
+        rd.readAsText(f);
       });
       renderBuildings();
       map.on('click', (e) => { if (drawingBuilding) { addBuildingVertex(e.latlng); } else addPointLogic(e.latlng); });
