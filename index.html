@@ -54,7 +54,7 @@
     .ground-info { color: #2e7d32; }
     .ground-row { margin: 0 0 10px; font-size: 17px; }
     .coord-head { display: flex; align-items: center; margin-top: 4px; }
-    #elevationChart { touch-action: none; }
+    #elevationChart { touch-action: pan-y; }
     .elev-tooltip { background-color: rgba(255, 255, 255, 0.92); border: 2px solid #4caf50; color: #333; font-weight: bold; font-size: 15px; padding: 5px 9px; }
     #coordPanel, #circlePanel { background: #e8f5e9; padding: 11px; border-radius: 8px; margin-bottom: 12px; font-size: 17px; font-weight: bold; }
     #circlePanel { background: #e3f2fd; }
@@ -166,7 +166,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <div id="probeHint" style="display:none;text-align:center;color:#6a1b9a;font-size:15px;margin-top:6px;">點地形線可探測點選處高度、距離</div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v53（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v54（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -1373,9 +1373,17 @@
         canvas.addEventListener('pointermove', e => {
           if (!dragging) return;
           if (Math.abs(e.clientY - startY) > Math.abs(e.clientX - startX) + 6) { dragging = false; return; }
+          // 左右拖探測點時鎖住輸入區捲動，畫面不跟著動；上下滑則放行捲動
+          const pc = document.getElementById('panelContent');
+          if (pc) pc.style.overflowY = 'hidden';
+          e.preventDefault();
           probeFromEvent(e);
         });
-        const end = () => { dragging = false; };
+        const end = () => {
+          dragging = false;
+          const pc = document.getElementById('panelContent');
+          if (pc) pc.style.overflowY = '';
+        };
         canvas.addEventListener('pointerup', end);
         canvas.addEventListener('pointercancel', end);
       })();
