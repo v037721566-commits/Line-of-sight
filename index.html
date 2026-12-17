@@ -166,7 +166,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <div id="probeHint" style="display:none;text-align:center;color:#6a1b9a;font-size:15px;margin-top:6px;">點地形線可探測點選處高度、距離</div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v45（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v46（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -562,12 +562,36 @@
       }
       function buildingIntervalsAlong(a, b) {
         const out = [];
-        buildings.forEach(bd => {
+        buildings.forEach((bd, idx) => {
           const hM = buildingHeightM(bd);
           if (!hM) return;
-          segmentPolygonIntervals(a.lat, a.lng, b.lat, b.lng, bd.pts).forEach(iv => out.push({ t0: iv[0], t1: iv[1], heightM: hM }));
+          segmentPolygonIntervals(a.lat, a.lng, b.lat, b.lng, bd.pts).forEach(iv => out.push({ t0: iv[0], t1: iv[1], heightM: hM, idx }));
         });
         return out.sort((x, y) => x.t0 - y.t0);
+      }
+      // 分析範圍（圓形／扇形）內有幾棟建築物：任一角點或邊上取樣點落在範圍內即計入
+      function buildingsInRange() {
+        if (!buildings.length || !points.length) return 0;
+        const a = points[0];
+        let count = 0;
+        buildings.forEach(bd => {
+          if (pointInPolygon(a.lat, a.lng, bd.pts)) { count++; return; }
+          const samples = [];
+          bd.pts.forEach((p, i) => {
+            const q = bd.pts[(i + 1) % bd.pts.length];
+            for (let k = 0; k < 10; k++) samples.push([p[0] + (q[0] - p[0]) * k / 10, p[1] + (q[1] - p[1]) * k / 10]);
+          });
+          const hit = samples.some(p => {
+            if (map.distance(a, L.latLng(p[0], p[1])) > circleRadiusM) return false;
+            if (sectorBearingMag === null) return true;
+            const mag = magneticBearing(getBearing(a.lat, a.lng, p[0], p[1]), a.lat, a.lng);
+            let diff = Math.abs(mag - sectorBearingMag) % 360;
+            if (diff > 180) diff = 360 - diff;
+            return diff <= 60;
+          });
+          if (hit) count++;
+        });
+        return count;
       }
       function applyBuildings(pts, elevs, extraHeights) {
         return elevs.map((e, i) => {
@@ -1249,7 +1273,9 @@
         const radiusText = dUnit === 'km' ? (circleRadiusM / 1000).toFixed(2) : (circleRadiusM / 1852).toFixed(2);
         const zeroPct = circleElevations.length ? circleElevations.filter(e => !e).length / circleElevations.length * 100 : 0;
         const warn = zeroPct > 90 ? '（警告：地形資料多為0，可能未取得，請重新分析）' : '';
-        setStatus(`${sectorBearingMag === null ? '圓形' : `扇形（方位 ${sectorBearingMag.toFixed(0)}°磁北 ±60°）`}分析完成：半徑 ${radiusText} ${dUnit}，搜索高度 ${searchH} ${hUnit} ${document.getElementById('searchHRef').value}，A點高度 ${getAbsA(hUnit).toFixed(0)} ${hUnit} MSL，可視比例約 ${isNaN(stats.visiblePercent) ? '—（已隱藏）' : stats.visiblePercent.toFixed(0) + '%'}${warn}，點選B點可看AB地形分析圖`, '#1565c0');
+        const bCount = buildingsInRange();
+        const bNote = bCount ? `，分析範圍內有 ${bCount} 棟建築物（已計入遮障）` : '';
+        setStatus(`${sectorBearingMag === null ? '圓形' : `扇形（方位 ${sectorBearingMag.toFixed(0)}°磁北 ±60°）`}分析完成：半徑 ${radiusText} ${dUnit}，搜索高度 ${searchH} ${hUnit} ${document.getElementById('searchHRef').value}，A點高度 ${getAbsA(hUnit).toFixed(0)} ${hUnit} MSL，可視比例約 ${isNaN(stats.visiblePercent) ? '—（已隱藏）' : stats.visiblePercent.toFixed(0) + '%'}${bNote}${warn}，點選B點可看AB地形分析圖`, '#1565c0');
       }
 
 
@@ -1387,7 +1413,9 @@
           const dUnit = document.getElementById('dUnit').value;
           const distText = dUnit === 'km' ? (currentTotalDist / 1000).toFixed(2) : (currentTotalDist / 1852).toFixed(2);
           const cBearing = magneticBearing(profileTrueBearing, p1.lat, p1.lng);
-          setStatus(`AB分析圖完成：方位 ${cBearing.toFixed(0)}°（磁北），距離 ${distText} ${dUnit}`, '#1565c0');
+          const bCount = new Set(buildingIntervalsAlong(p1, p2).map(iv => iv.idx)).size;
+          const bNote = bCount ? `，AB連線經過 ${bCount} 棟建築物（已計入遮障）` : '';
+          setStatus(`AB分析圖完成：方位 ${cBearing.toFixed(0)}°（磁北），距離 ${distText} ${dUnit}${bNote}`, '#1565c0');
           if (!silent) document.getElementById('panelContent').scrollTop = document.getElementById('panelContent').scrollHeight;
         });
       }
