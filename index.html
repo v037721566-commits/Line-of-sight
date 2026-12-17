@@ -119,6 +119,7 @@
         <button type="button" id="buildingDrawBtn" style="flex:1;background:#795548;">繪製建築物</button>
         <button type="button" id="buildingFinishBtn" style="flex:1;background:#4caf50;display:none;">完成建築物</button>
         <button type="button" id="buildingCancelBtn" style="flex:1;background:#e57373;display:none;">取消繪製</button>
+        <button type="button" id="buildingDeleteBtn" style="flex:1;background:#e57373;">刪除一棟</button>
         <button type="button" id="buildingClearBtn" style="flex:1;background:#90a4ae;">清除建築物</button>
       </div>
       <div class="hint" id="buildingHint">按「繪製建築物」後在地圖依序點建築物範圍的角點（至少3點），再按「完成建築物」。建築物高度以離地高計，會加入可視範圍與地形剖面計算，並存手機本機，可在「設定」匯出／匯入備份。</div>
@@ -164,7 +165,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <div id="probeHint" style="display:none;text-align:center;color:#6a1b9a;font-size:15px;margin-top:6px;">點地形線可探測點選處高度、距離</div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v43（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v44（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -498,12 +499,21 @@
       try { buildings = JSON.parse(localStorage.getItem('losBuildings')) || []; } catch (e) {}
       let buildingLayers = L.layerGroup().addTo(map);
       let drawingBuilding = false, buildingVertices = [], buildingTempLine = null;
+      let deletingBuilding = false;
       function saveBuildings() { try { localStorage.setItem('losBuildings', JSON.stringify(buildings)); } catch (e) {} }
       function renderBuildings() {
         buildingLayers.clearLayers();
-        buildings.forEach(b => {
-          L.polygon(b.pts, { color: '#795548', weight: 2, fillColor: '#a1887f', fillOpacity: 0.55, bubblingMouseEvents: true }).addTo(buildingLayers)
+        buildings.forEach((b, idx) => {
+          const layer = L.polygon(b.pts, { color: deletingBuilding ? '#d32f2f' : '#795548', weight: 2, fillColor: deletingBuilding ? '#ef9a9a' : '#a1887f', fillOpacity: 0.55, bubblingMouseEvents: !deletingBuilding }).addTo(buildingLayers)
             .bindTooltip(`建築物高 ${b.height} ${b.unit} AGL`, { permanent: false, direction: 'top' });
+          layer.on('click', () => {
+            if (!deletingBuilding) return;
+            buildings.splice(idx, 1);
+            saveBuildings();
+            setDeletingBuilding(false);
+            setStatus(`已刪除該棟建築物，目前共 ${buildings.length} 棟，已更新現有分析`, '#1565c0');
+            refreshAfterBuildingsChanged();
+          });
         });
         document.getElementById('buildingHint').innerText = buildings.length ? `目前有 ${buildings.length} 棟建築物，會加入可視範圍與地形剖面計算。按「繪製建築物」可再新增；「設定」可匯出／匯入備份。` : '按「繪製建築物」後在地圖依序點建築物範圍的角點（至少3點），再按「完成建築物」。建築物高度以離地高計，會加入可視範圍與地形剖面計算，並存手機本機，可在「設定」匯出／匯入備份。';
       }
@@ -595,13 +605,25 @@
         if (circleActive && circleElevations) redrawCircle();
         if (profileElevations && points.length >= 2) calculateProfileData(true);
       }
+      function setDeletingBuilding(on) {
+        deletingBuilding = on;
+        document.getElementById('buildingDeleteBtn').innerText = on ? '取消刪除' : '刪除一棟';
+        renderBuildings();
+      }
+      document.getElementById('buildingDeleteBtn').addEventListener('click', () => {
+        if (!deletingBuilding && !buildings.length) { setStatus('尚無建築物可刪除', '#d32f2f'); return; }
+        setDeletingBuilding(!deletingBuilding);
+        setStatus(deletingBuilding ? '刪除模式：點地圖上要刪除的那棟建築物（紅色），其他建築物保留' : '已取消刪除建築物', deletingBuilding ? '#d32f2f' : '#1565c0');
+      });
       document.getElementById('buildingDrawBtn').addEventListener('click', () => {
         const h = parseFloat(document.getElementById('buildingH').value);
         if (!h || h <= 0) { setStatus('請先輸入建築物高', '#d32f2f'); return; }
+        if (deletingBuilding) setDeletingBuilding(false);
         drawingBuilding = true; buildingVertices = [];
         document.getElementById('buildingFinishBtn').style.display = 'block';
         document.getElementById('buildingCancelBtn').style.display = 'block';
         document.getElementById('buildingDrawBtn').style.display = 'none';
+        document.getElementById('buildingDeleteBtn').style.display = 'none';
         setStatus('建築物繪製中：請在地圖依序點建築物範圍的角點（至少3點）', '#795548');
       });
       document.getElementById('buildingFinishBtn').addEventListener('click', () => {
@@ -614,6 +636,7 @@
         document.getElementById('buildingFinishBtn').style.display = 'none';
         document.getElementById('buildingCancelBtn').style.display = 'none';
         document.getElementById('buildingDrawBtn').style.display = 'block';
+        document.getElementById('buildingDeleteBtn').style.display = 'block';
         renderBuildings();
         setStatus(`已新增建築物（高 ${h} ${document.getElementById('hUnit').value} AGL），已計入現有分析`, '#1565c0');
         refreshAfterBuildingsChanged();
@@ -623,15 +646,17 @@
         document.getElementById('buildingFinishBtn').style.display = 'none';
         document.getElementById('buildingCancelBtn').style.display = 'none';
         document.getElementById('buildingDrawBtn').style.display = 'block';
+        document.getElementById('buildingDeleteBtn').style.display = 'block';
         renderBuildings();
         setStatus('已取消繪製建築物', '#1565c0');
       });
       document.getElementById('buildingClearBtn').addEventListener('click', () => {
-        buildings = []; saveBuildings();
+        buildings = []; saveBuildings(); deletingBuilding = false; document.getElementById('buildingDeleteBtn').innerText = '刪除一棟';
         drawingBuilding = false; buildingVertices = []; buildingTempLine = null;
         document.getElementById('buildingFinishBtn').style.display = 'none';
         document.getElementById('buildingCancelBtn').style.display = 'none';
         document.getElementById('buildingDrawBtn').style.display = 'block';
+        document.getElementById('buildingDeleteBtn').style.display = 'block';
         renderBuildings();
         setStatus('已清除所有建築物', '#1565c0');
         refreshAfterBuildingsChanged();
@@ -643,7 +668,7 @@
         try {
           const f = new File([blob], '建築物.json', { type: 'application/json' });
           if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return; }
-        } catch (e) {}
+        } catch (e) { if (e && e.name === 'AbortError') return; }
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob); a.download = '建築物.json'; a.click();
       });
@@ -679,7 +704,7 @@
         rd.readAsText(f);
       });
       renderBuildings();
-      map.on('click', (e) => { if (drawingBuilding) { addBuildingVertex(e.latlng); } else addPointLogic(e.latlng); });
+      map.on('click', (e) => { if (drawingBuilding) { addBuildingVertex(e.latlng); } else if (!deletingBuilding) addPointLogic(e.latlng); });
 
       function setStatus(text, color) {
         const info = document.getElementById('info');
@@ -893,7 +918,7 @@
         try {
           const f = new File([blob], '常用座標.json', { type: 'application/json' });
           if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return; }
-        } catch (e) {}
+        } catch (e) { if (e && e.name === 'AbortError') return; }
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob); a.download = '常用座標.json'; a.click();
       });
