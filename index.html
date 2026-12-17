@@ -166,7 +166,7 @@
 
     <div id="chart-wrapper"><canvas id="elevationChart"></canvas></div>
     <div id="probeHint" style="display:none;text-align:center;color:#6a1b9a;font-size:15px;margin-top:6px;">點地形線可探測點選處高度、距離</div>
-    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v51（地形圖磚來源）</div>
+    <div style="text-align:center;color:#90a4ae;font-size:13px;margin-top:12px;">版本 v52（地形圖磚來源）</div>
     </div>
   </div>
   </div>
@@ -1587,7 +1587,7 @@
           const next = (i + 1) % rayCount;
           if (wrapAround && (rays[i].pts[0].visible || rays[next].pts[0].visible)) {
             L.polygon([[points[0].lat, points[0].lng], [rays[i].pts[0].lat, rays[i].pts[0].lng], [rays[next].pts[0].lat, rays[next].pts[0].lng]],
-              { stroke: false, fillColor: '#4caf50', fillOpacity: 0.32, interactive: false }).addTo(mapLayers);
+              { stroke: false, fillColor: '#4caf50', fillOpacity: 0.15, interactive: false }).addTo(mapLayers);
           }
           let runStart = -1;
           const flushRun = (endIdx) => {
@@ -1597,7 +1597,7 @@
               [rays[next].pts[runStart].lat, rays[next].pts[runStart].lng],
               [rays[next].pts[endIdx].lat, rays[next].pts[endIdx].lng],
               [rays[i].pts[endIdx].lat, rays[i].pts[endIdx].lng]
-            ], { stroke: false, fillColor: '#4caf50', fillOpacity: 0.32, interactive: false }).addTo(mapLayers);
+            ], { stroke: false, fillColor: '#4caf50', fillOpacity: 0.15, interactive: false }).addTo(mapLayers);
             runStart = -1;
           };
           for (let j = 0; j < stepCount - 1; j++) {
@@ -1606,15 +1606,17 @@
           }
           flushRun(stepCount - 1);
         }
-        // 網線：每條射線的可視段畫綠線，呈網狀
+        // 網線：不同方向直線交錯的格子網（每個可視點畫交叉斜線，連成斜格網）
+        const stepM = rays[0] && rays[0].pts.length > 1 ? (rays[0].pts[1].dist - rays[0].pts[0].dist) : 1000;
         rays.forEach(ray => {
-          let seg = [];
-          const flushSeg = () => {
-            if (seg.length > 1) L.polyline(seg, { color: '#2e7d32', weight: 1, opacity: 0.45, interactive: false }).addTo(mapLayers);
-            seg = [];
-          };
-          ray.pts.forEach(pt => { if (pt.visible) seg.push([pt.lat, pt.lng]); else flushSeg(); });
-          flushSeg();
+          ray.pts.forEach(pt => {
+            if (!pt.visible) return;
+            const half = stepM * 0.75;
+            const dLat = half / 111320;
+            const dLng = half / (111320 * Math.max(0.2, Math.cos(pt.lat * Math.PI / 180)));
+            L.polyline([[pt.lat - dLat, pt.lng - dLng], [pt.lat + dLat, pt.lng + dLng]], { color: '#2e7d32', weight: 1, opacity: 0.55, interactive: false }).addTo(mapLayers);
+            L.polyline([[pt.lat - dLat, pt.lng + dLng], [pt.lat + dLat, pt.lng - dLng]], { color: '#2e7d32', weight: 1, opacity: 0.55, interactive: false }).addTo(mapLayers);
+          });
         });
         return { visiblePercent: totalCells ? (visibleCells / totalCells * 100) : 0, maxVisibleByRay: maxVisibleByRay };
       }
